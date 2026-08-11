@@ -40,9 +40,11 @@ function toUserMessage(error: SupabaseAdapterErrorLike): string {
 
   if (
     error.code === '42P01' ||
+    error.code === '42703' ||
     error.code === 'PGRST205' ||
     message.includes('schema cache') ||
-    message.includes('could not find the table')
+    message.includes('could not find the table') ||
+    (message.includes('column') && message.includes('does not exist'))
   ) {
     return "La base Supabase n'est pas encore initialisée.";
   }

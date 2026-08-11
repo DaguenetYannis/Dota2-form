@@ -1,0 +1,910 @@
+﻿'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AgglomerativePersonalPlaystyleClusterer,
+  explainAgglomerativeClustering,
+  type AgglomerativeCutCandidateScore,
+} from '@/application/services/personal-playstyle-clusterer';
+import { AgglomerativeCommunityPlaystyleClusterer } from '@/application/services/community-playstyle-clusterer';
+import { buildCollectivePlaystyleLandscapeModel } from '@/application/services/playstyle-landscape-builder';
+import {
+  createSavedPlaystyleLabelObservations,
+  suggestPlaystyleNames,
+} from '@/application/services/collective-playstyle-suggestions';
+import {
+  cloneClusters,
+  createEmptyManualPlaystyleCluster,
+  markManualMembership,
+  moveHeroMembership,
+  recomputeClusterCentroids,
+  removeHeroMembership,
+} from '@/application/services/personal-playstyle-membership-editor';
+import {
+  mergeCollectivePersonalClusters,
+  mergePlaystyleLabelObservations,
+  mergePlaystyleLabels,
+  savedNamedPersonalPlaystyleClusters,
+} from '@/application/services/collective-playstyle-data';
+import { HeroThumbnail } from '@/components/hero-thumbnail';
+import {
+  CollectivePlaystyleLandscape,
+  PlaystyleLandscape,
+  type PlaystyleLandscapeCluster,
+} from '@/components/visualizations/playstyle-landscape';
+import { CollapsiblePanel } from '@/components/collapsible-panel';
+import { RadarChart } from '@/components/visualizations/radar-chart';
+import {
+  heroMetricIds,
+  isCurrentHeroEvaluation,
+  isDotaPosition,
+} from '@/domain/entities/player-hero-evaluation';
+import type {
+  CompleteHeroMetricMap,
+  PersonalPlaystyleCluster,
+} from '@/domain/entities/personal-playstyle-cluster';
+import type { DotaPosition } from '@/domain/entities/player-hero-evaluation';
+import type { EvaluationPosition } from '@/domain/entities/player-hero-evaluation';
+import type { RecordPlaystyleCorrectionInput } from '@/application/use-cases/playstyle-correction-use-cases';
+import { communityPlaystyleArchetypeFixture } from '@/infrastructure/repositories/community-playstyle-archetype-fixture';
+import {
+  collectiveLabelObservationsFixture,
+  collectivePersonalPlaystyleClustersFixture,
+  collectivePlaystyleLabelsFixture,
+} from '@/infrastructure/repositories/community-playstyle-fixture';
+import { useAppState } from '@/lib/app-state';
+import { heroMetricCopy, type RadarSeries } from '@/lib/hero-metrics';
+
+const clusterer = new AgglomerativePersonalPlaystyleClusterer();
+const communityClusterer = new AgglomerativeCommunityPlaystyleClusterer();
+
+export function PlaystyleProfile() {
+  const {
+    currentPlayer,
+    heroEvaluations,
+    heroes,
+    personalPlaystyleClusters,
+    recordPlaystyleCorrection,
+    savePersonalPlaystyleClusterName,
+  } = useAppState();
+  const [draftNames, setDraftNames] = useState<Record<string, string>>({});
+  const [savedClusterId, setSavedClusterId] = useState<string | null>(null);
+  const [selectedClusterId, setSelectedClusterId] = useState<string | null>(
+    null,
+  );
+  const [selectedCollectiveNodeId, setSelectedCollectiveNodeId] = useState<
+    string | null
+  >(null);
+  const [personalLandscapeCollapsed, setPersonalLandscapeCollapsed] =
+    useState(false);
+  const [collectiveLandscapeCollapsed, setCollectiveLandscapeCollapsed] =
+    useState(false);
+  const [allowMultiMembership, setAllowMultiMembership] = useState(false);
+  const [draftClusters, setDraftClusters] = useState<
+    PersonalPlaystyleCluster[] | null
+  >(null);
+  const [draggedHero, setDraggedHero] = useState<{
+    heroId: string;
+    sourceClusterId: string;
+  } | null>(null);
+  const [dropTargetClusterId, setDropTargetClusterId] = useState<string | null>(
+    null,
+  );
+  const [membershipMessage, setMembershipMessage] = useState<string | null>(
+    null,
+  );
+  const [draftOriginalK, setDraftOriginalK] = useState<number | null>(null);
+  const [includeComputedCollective, setIncludeComputedCollective] =
+    useState(true);
+  const [includeHumanCollective, setIncludeHumanCollective] = useState(true);
+  const [selectedK, setSelectedK] = useState<number | null>(null);
+  const [draftCorrections, setDraftCorrections] = useState<
+    Omit<RecordPlaystyleCorrectionInput, 'playerId'>[]
+  >([]);
+
+  const completeEvaluations = useMemo(() => {
+    if (!currentPlayer) {
+      return [];
+    }
+    return heroEvaluations
+      .filter(isCurrentHeroEvaluation)
+      .filter((item) => item.playerId === currentPlayer.id);
+  }, [currentPlayer, heroEvaluations]);
+
+  const explanation = useMemo(
+    () => explainAgglomerativeClustering(completeEvaluations),
+    [completeEvaluations],
+  );
+  const manualSavedClusters = useMemo(() => {
+    if (!currentPlayer) {
+      return [];
+    }
+    return personalPlaystyleClusters
+      .filter((cluster) => cluster.playerId === currentPlayer.id)
+      .filter((cluster) => cluster.membershipSource === 'manual');
+  }, [currentPlayer, personalPlaystyleClusters]);
+  const recommendedK = explanation.selectedK;
+  const candidateMaxK = explanation.candidates.at(-1)?.k ?? 0;
+  const maxK = Math.max(
+    candidateMaxK,
+    draftClusters?.length ?? 0,
+    manualSavedClusters.length,
+  );
+
+  useEffect(() => {
+    if (recommendedK === 0) {
+      setSelectedK(null);
+      return;
+    }
+    setSelectedK((current) => {
+      if (current === null || current > maxK) {
+        return recommendedK;
+      }
+      return current;
+    });
+  }, [maxK, recommendedK]);
+
+  const activeK = selectedK ?? recommendedK;
+  const recommendedRanks = useMemo(
+    () => rankRecommendedCandidates(explanation.candidates, recommendedK),
+    [explanation.candidates, recommendedK],
+  );
+  const computedClusters = useMemo(() => {
+    if (!currentPlayer || activeK === 0) {
+      return [];
+    }
+    return clusterer.clusterAtResolution(
+      completeEvaluations,
+      personalPlaystyleClusters,
+      activeK,
+    ).map((cluster) => ({
+      ...cluster,
+      membershipSource: 'computed' as const,
+      provenance: 'computed' as const,
+      sourceConfigurationId: `computed-${currentPlayer.id}-${activeK}`,
+    }));
+  }, [activeK, completeEvaluations, currentPlayer, personalPlaystyleClusters]);
+  const activeManualSavedClusters = useMemo(
+    () =>
+      manualSavedClusters.length === activeK
+        ? recomputeClusterCentroids(manualSavedClusters, completeEvaluations)
+        : [],
+    [activeK, completeEvaluations, manualSavedClusters],
+  );
+  const baseClusters = useMemo(
+    () =>
+      activeManualSavedClusters.length > 0
+        ? activeManualSavedClusters
+        : computedClusters,
+    [activeManualSavedClusters, computedClusters],
+  );
+  const clusters = draftClusters ?? baseClusters;
+  const landscapeClusters = useMemo(
+    () => toLandscapeClusters(clusters, heroes),
+    [clusters, heroes],
+  );
+  const savedNamedClusters = useMemo(
+    () => savedNamedPersonalPlaystyleClusters(personalPlaystyleClusters),
+    [personalPlaystyleClusters],
+  );
+  const savedCollectiveObservations = useMemo(
+    () => savedNamedClusters.map(toHumanCollectiveObservation),
+    [savedNamedClusters],
+  );
+  const savedLabelData = useMemo(
+    () => createSavedPlaystyleLabelObservations(savedCollectiveObservations),
+    [savedCollectiveObservations],
+  );
+  const collectiveLabels = useMemo(
+    () => mergePlaystyleLabels(collectivePlaystyleLabelsFixture, savedLabelData.labels),
+    [savedLabelData.labels],
+  );
+  const collectiveLabelObservations = useMemo(
+    () =>
+      mergePlaystyleLabelObservations(
+        collectiveLabelObservationsFixture,
+        savedLabelData.observations,
+      ),
+    [savedLabelData.observations],
+  );
+  const collectiveInputs = useMemo(
+    () => {
+      const computedInputs = includeComputedCollective
+        ? [
+            ...collectivePersonalPlaystyleClustersFixture,
+            ...computedClusters.map(toComputedCollectiveObservation),
+          ]
+        : [];
+      const humanInputs = includeHumanCollective
+        ? savedCollectiveObservations
+        : [];
+      return mergeCollectivePersonalClusters(computedInputs, humanInputs);
+    },
+    [
+      computedClusters,
+      includeComputedCollective,
+      includeHumanCollective,
+      savedCollectiveObservations,
+    ],
+  );
+  const collectiveRegions = useMemo(
+    () => communityClusterer.cluster(collectiveInputs),
+    [collectiveInputs],
+  );
+  const collectiveLandscape = useMemo(() => {
+    return buildCollectivePlaystyleLandscapeModel({
+      regions: collectiveRegions,
+      personalClusters: clusters,
+      labels: collectiveLabels,
+      labelObservations: collectiveLabelObservations,
+    });
+  }, [clusters, collectiveLabelObservations, collectiveLabels, collectiveRegions]);
+
+  useEffect(() => {
+    if (
+      selectedClusterId &&
+      !clusters.some((cluster) => cluster.id === selectedClusterId)
+    ) {
+      setSelectedClusterId(null);
+    }
+  }, [clusters, selectedClusterId]);
+
+  useEffect(() => {
+    if (
+      selectedCollectiveNodeId &&
+      !collectiveLandscape.nodes.some(
+        (node) => node.id === selectedCollectiveNodeId,
+      )
+    ) {
+      setSelectedCollectiveNodeId(null);
+    }
+  }, [collectiveLandscape.nodes, selectedCollectiveNodeId]);
+
+  async function handleSave(cluster: PersonalPlaystyleCluster) {
+    const saved = await savePersonalPlaystyleClusterName(
+      cluster,
+      draftNames[cluster.id] ?? cluster.name ?? '',
+    );
+    if (saved) {
+      setSavedClusterId(cluster.id);
+    }
+  }
+
+  function handleDropHero(targetClusterId: string) {
+    if (!draggedHero) {
+      return;
+    }
+    const result = moveHeroMembership({
+      clusters: draftClusters ?? cloneClusters(clusters),
+      heroId: draggedHero.heroId,
+      sourceClusterId: draggedHero.sourceClusterId,
+      targetClusterId,
+      mode: allowMultiMembership ? 'multi' : 'exclusive',
+      evaluations: completeEvaluations,
+    });
+    setDraggedHero(null);
+    setDropTargetClusterId(null);
+    if (result.error) {
+      setMembershipMessage(result.error);
+      return;
+    }
+    if (result.changed) {
+      if (!draftClusters) {
+        setDraftOriginalK(activeK);
+      }
+      setDraftClusters(result.clusters);
+      setDraftCorrections((current) => [
+        ...current,
+        {
+          action: allowMultiMembership ? 'add-membership' : 'move',
+          heroId: draggedHero.heroId,
+          fromClusterId: draggedHero.sourceClusterId,
+          toClusterId: targetClusterId,
+          position: positionForHero(draggedHero.heroId, completeEvaluations),
+        },
+      ]);
+      setMembershipMessage('Changement en attente.');
+    }
+  }
+
+  function handleRemoveMembership(clusterId: string, heroId: string) {
+    const result = removeHeroMembership({
+      clusters: draftClusters ?? cloneClusters(clusters),
+      clusterId,
+      heroId,
+      evaluations: completeEvaluations,
+    });
+    if (result.error) {
+      setMembershipMessage(result.error);
+      return;
+    }
+    if (result.changed) {
+      if (!draftClusters) {
+        setDraftOriginalK(activeK);
+      }
+      setDraftClusters(result.clusters);
+      setDraftCorrections((current) => [
+        ...current,
+        {
+          action: 'remove-membership',
+          heroId,
+          fromClusterId: clusterId,
+          position: positionForHero(heroId, completeEvaluations),
+        },
+      ]);
+      setMembershipMessage('Changement en attente.');
+    }
+  }
+
+  async function handleSaveMembershipChanges() {
+    if (!draftClusters) {
+      return;
+    }
+    if (draftClusters.some((cluster) => cluster.heroIds.length === 0)) {
+      setMembershipMessage('Impossible de sauvegarder un playstyle vide.');
+      return;
+    }
+    const unnamedManualCluster = draftClusters.find(
+      (cluster) => cluster.provenance === 'manual' && !draftNameFor(cluster).trim(),
+    );
+    if (unnamedManualCluster) {
+      setMembershipMessage('Nomme le playstyle manuel avant de sauvegarder.');
+      return;
+    }
+    const manualClusters = markManualMembership(draftClusters);
+    for (const cluster of manualClusters) {
+      const name = draftNames[cluster.id] ?? cluster.name ?? '';
+      await savePersonalPlaystyleClusterName(cluster, name);
+    }
+    for (const correction of draftCorrections) {
+      await recordPlaystyleCorrection(correction);
+    }
+    setDraftClusters(null);
+    setDraftCorrections([]);
+    setDraftOriginalK(null);
+    setSelectedK(manualClusters.length);
+    setMembershipMessage('Memberships enregistrés.');
+  }
+
+  function handleAddManualPlaystyle() {
+    if (!currentPlayer) {
+      return;
+    }
+    const currentClusters = draftClusters ?? cloneClusters(clusters);
+    if (!draftClusters) {
+      setDraftOriginalK(activeK);
+    }
+    const manualCluster = createEmptyManualPlaystyleCluster({
+      id: createManualClusterId(currentPlayer.id, currentClusters),
+      playerId: currentPlayer.id,
+      centroid: emptyCentroid(),
+    });
+    const next = [...currentClusters, manualCluster];
+    setDraftClusters(next);
+    setDraftCorrections((current) => [
+      ...current,
+      {
+        action: 'create-cluster',
+        toClusterId: manualCluster.id,
+      },
+    ]);
+    setSelectedK(next.length);
+    setMembershipMessage('Playstyle manuel en attente. Dépose des héros dedans.');
+  }
+
+  function handleCancelMembershipChanges() {
+    setDraftClusters(null);
+    setDraftCorrections([]);
+    setSelectedK(draftOriginalK);
+    setDraftOriginalK(null);
+    setDraftNames({});
+    setMembershipMessage('Changements annulés.');
+  }
+
+  function draftNameFor(cluster: PersonalPlaystyleCluster): string {
+    return draftNames[cluster.id] ?? cluster.name ?? '';
+  }
+
+  if (!currentPlayer) {
+    return null;
+  }
+
+  return (
+    <section className="grid gap-5">
+      <div>
+        <h2 className="text-2xl font-bold text-[var(--text-primary)]">
+          Your playstyles
+        </h2>
+        <p className="mt-1 max-w-2xl text-sm text-[var(--text-secondary)]">
+          Calculé depuis tes héros complètement évalués. Les noms restent des
+          labels personnels, pas des catégories objectives.
+        </p>
+      </div>
+
+      {clusters.length === 0 ? (
+        <p className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4 text-sm text-[var(--text-secondary)]">
+          Complète au moins une évaluation de héros dans ton Hero Pool pour
+          générer ton profil de playstyle.
+        </p>
+      ) : (
+        <>
+          <PlaystyleResolutionControl
+            activeK={activeK}
+            candidates={explanation.candidates}
+            maxK={maxK}
+            recommendedK={recommendedK}
+            recommendedRanks={recommendedRanks}
+            onChange={setSelectedK}
+          />
+          <PlaystyleLandscape
+            clusters={landscapeClusters}
+            collapsed={personalLandscapeCollapsed}
+            onToggleCollapsed={() =>
+              setPersonalLandscapeCollapsed((current) => !current)
+            }
+            selectedClusterId={selectedClusterId}
+            onSelectCluster={setSelectedClusterId}
+          />
+          <CollectivePlaystyleLandscape
+            nodes={collectiveLandscape.nodes}
+            edges={collectiveLandscape.edges}
+            collapsed={collectiveLandscapeCollapsed}
+            onToggleCollapsed={() =>
+              setCollectiveLandscapeCollapsed((current) => !current)
+            }
+            selectedNodeId={selectedCollectiveNodeId}
+            onSelectNode={setSelectedCollectiveNodeId}
+          />
+          <CollapsiblePanel title="Collective observations" headingLevel={3}>
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <div className="flex flex-wrap gap-4 text-sm font-semibold text-[var(--text-primary)]">
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    checked={includeComputedCollective}
+                    type="checkbox"
+                    onChange={(event) =>
+                      setIncludeComputedCollective(event.target.checked)
+                    }
+                  />
+                  Computed
+                </label>
+                <label className="inline-flex items-center gap-2">
+                  <input
+                    checked={includeHumanCollective}
+                    type="checkbox"
+                    onChange={(event) =>
+                      setIncludeHumanCollective(event.target.checked)
+                    }
+                  />
+                  Human
+                </label>
+              </div>
+            </div>
+          </CollapsiblePanel>
+          <CollapsiblePanel title="Manual playstyle editing" headingLevel={3}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
+                <input
+                  checked={allowMultiMembership}
+                  type="checkbox"
+                  onChange={(event) =>
+                    setAllowMultiMembership(event.target.checked)
+                  }
+                />
+                Allow heroes in multiple playstyles
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  aria-label="Add manual playstyle"
+                  className="min-h-9 rounded-md border border-[var(--border)] px-3 text-sm font-semibold text-[var(--text-primary)]"
+                  type="button"
+                  onClick={handleAddManualPlaystyle}
+                >
+                  +
+                </button>
+                <button
+                  className="min-h-9 rounded-md border border-[var(--border)] px-3 text-sm font-semibold text-[var(--text-primary)] disabled:opacity-50"
+                  disabled={!draftClusters}
+                  type="button"
+                  onClick={handleCancelMembershipChanges}
+                >
+                  Cancel/reset changes
+                </button>
+                <button
+                  className="min-h-9 rounded-md bg-[var(--accent)] px-3 text-sm font-semibold text-white disabled:opacity-50"
+                  disabled={!draftClusters}
+                  type="button"
+                  onClick={handleSaveMembershipChanges}
+                >
+                  Save changes
+                </button>
+              </div>
+            </div>
+            {membershipMessage ? (
+              <p className="text-sm text-[var(--text-secondary)]">
+                {membershipMessage}
+              </p>
+            ) : null}
+          </CollapsiblePanel>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {clusters.map((cluster, index) => {
+              const suggestions = suggestPlaystyleNames({
+                cluster,
+                regions: collectiveRegions,
+                labels: collectiveLabels,
+                labelObservations: collectiveLabelObservations,
+                fixtureArchetypes: communityPlaystyleArchetypeFixture,
+              });
+              const draftName = draftNames[cluster.id] ?? cluster.name ?? '';
+              const selected = selectedClusterId === cluster.id;
+              return (
+                <article
+                  key={cluster.id}
+                  aria-label={`Playstyle card ${index + 1}`}
+                  className={`grid gap-4 rounded-md border bg-[var(--surface)] p-4 shadow-[var(--shadow-panel)] ${
+                    selected
+                      ? 'border-[#d8b45a] ring-2 ring-[rgb(216_180_90_/_0.42)]'
+                      : dropTargetClusterId === cluster.id
+                        ? 'border-[var(--accent)] ring-2 ring-[rgb(240_127_104_/_0.28)]'
+                      : 'border-[var(--border)]'
+                  }`}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setDropTargetClusterId(cluster.id);
+                  }}
+                  onDragLeave={() => setDropTargetClusterId(null)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    handleDropHero(cluster.id);
+                  }}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-xl font-semibold text-[var(--text-primary)]">
+                        {cluster.name ||
+                          suggestions[0]?.label ||
+                          'Playstyle'}
+                      </h3>
+                      <span className="mt-2 inline-flex rounded border border-[var(--border)] px-2 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
+                        {provenanceLabel(cluster)}
+                      </span>
+                    </div>
+                    {savedClusterId === cluster.id ? (
+                      <span className="rounded border border-[var(--border)] px-2 py-1 text-xs text-[var(--text-secondary)]">
+                        Enregistré
+                      </span>
+                    ) : null}
+                  </div>
+
+                  <RadarChart series={[toClusterRadarSeries(cluster)]} />
+
+                  <div className="grid gap-2">
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">
+                      Héros
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {cluster.heroIds.length === 0 ? (
+                        <p className="rounded border border-dashed border-[var(--border)] px-3 py-2 text-sm text-[var(--text-secondary)]">
+                          Drop heroes here
+                        </p>
+                      ) : null}
+                      {cluster.heroIds.map((heroId) => {
+                        const hero = heroes.find((item) => item.id === heroId);
+                        return hero ? (
+                          <div
+                            key={heroId}
+                            className={`relative rounded ${
+                              draggedHero?.heroId === heroId
+                                ? 'opacity-55 ring-2 ring-[var(--accent)]'
+                                : ''
+                            }`}
+                            draggable
+                            onDragEnd={() => {
+                              setDraggedHero(null);
+                              setDropTargetClusterId(null);
+                            }}
+                            onDragStart={(event) => {
+                              event.dataTransfer.effectAllowed = 'copyMove';
+                              event.dataTransfer.setData('text/plain', heroId);
+                              setDraggedHero({
+                                heroId,
+                                sourceClusterId: cluster.id,
+                              });
+                            }}
+                          >
+                            <HeroThumbnail
+                              hero={hero}
+                              size="small"
+                              className="rounded"
+                            />
+                            {allowMultiMembership ? (
+                              <button
+                                aria-label={`Remove ${hero.displayName} from playstyle ${index + 1}`}
+                                className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-xs font-bold text-[var(--text-primary)]"
+                                type="button"
+                                onClick={() =>
+                                  handleRemoveMembership(cluster.id, heroId)
+                                }
+                              >
+                                ×
+                              </button>
+                            ) : null}
+                          </div>
+                        ) : (
+                          <span
+                            key={heroId}
+                            className="rounded border border-[var(--border)] px-2 py-1 text-xs text-[var(--text-secondary)]"
+                          >
+                            {heroId}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2">
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">
+                      Suggested names
+                    </p>
+                    <div className="grid gap-2">
+                      {suggestions.map((suggestion, suggestionIndex) => (
+                        <button
+                          key={`${suggestion.source}-${suggestion.label}-${suggestionIndex}`}
+                          className="flex min-h-10 items-center justify-between rounded-md border border-[var(--border)] px-3 py-2 text-left text-sm text-[var(--text-primary)]"
+                          type="button"
+                          onClick={() =>
+                            setDraftNames((current) => ({
+                              ...current,
+                              [cluster.id]: suggestion.label,
+                            }))
+                          }
+                        >
+                          <span>{suggestion.label}</span>
+                          <span>{suggestion.scorePercent}%</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <label className="grid gap-2 text-sm font-medium text-[var(--text-primary)]">
+                    Or name it yourself
+                    <input
+                      className="min-h-10 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-[var(--text-primary)]"
+                      value={draftName}
+                      onChange={(event) =>
+                        setDraftNames((current) => ({
+                          ...current,
+                          [cluster.id]: event.target.value,
+                        }))
+                      }
+                    />
+                  </label>
+                  <div className="flex justify-end">
+                    <button
+                      className="min-h-10 rounded-md bg-[var(--accent)] px-4 py-2 font-semibold text-white"
+                      type="button"
+                      onClick={() => handleSave(cluster)}
+                    >
+                      Save
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function PlaystyleResolutionControl({
+  activeK,
+  candidates,
+  maxK,
+  recommendedK,
+  recommendedRanks,
+  onChange,
+}: {
+  activeK: number;
+  candidates: AgglomerativeCutCandidateScore[];
+  maxK: number;
+  recommendedK: number;
+  recommendedRanks: Map<number, RecommendationRank>;
+  onChange: (value: number) => void;
+}) {
+  const candidateOptions = Array.from(
+    { length: Math.max(1, maxK) },
+    (_, index) => index + 1,
+  );
+  return (
+    <CollapsiblePanel
+      actions={
+        <span className="rounded border border-[var(--border)] px-2 py-1 text-xs text-[var(--text-secondary)]">
+          Broad to detailed
+        </span>
+      }
+      description={`${activeK} playstyle${activeK > 1 ? 's' : ''}. Recommended: ${recommendedK}.`}
+      headingLevel={3}
+      title="Playstyle resolution"
+    >
+      <input
+        aria-label="Playstyle resolution"
+        className="w-full accent-[var(--accent)]"
+        max={maxK}
+        min={1}
+        type="range"
+        value={activeK}
+        onChange={(event) => onChange(Number(event.target.value))}
+      />
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+        {candidateOptions.map((k) => {
+          const rank = recommendedRanks.get(k) ?? null;
+          const selected = k === activeK;
+          return (
+            <button
+              key={k}
+              aria-label={`${k} playstyles${
+                rank ? `, ${rank.label} recommended` : ''
+              }`}
+              className={`grid min-h-16 gap-1 rounded-md border px-2 py-2 text-center text-sm transition ${getResolutionOptionClass(
+                rank,
+                selected,
+              )}`}
+              type="button"
+              onClick={() => onChange(k)}
+            >
+              <span className="font-semibold">{k}</span>
+              <span className="text-xs">{rank?.label ?? 'Explore'}</span>
+            </button>
+          );
+        })}
+      </div>
+    </CollapsiblePanel>
+  );
+}
+
+type RecommendationRank = {
+  label: 'Gold' | 'Silver' | 'Bronze';
+  order: number;
+};
+
+function rankRecommendedCandidates(
+  candidates: AgglomerativeCutCandidateScore[],
+  recommendedK: number,
+): Map<number, RecommendationRank> {
+  const labels: RecommendationRank['label'][] = ['Gold', 'Silver', 'Bronze'];
+  const recommended = candidates.find((candidate) => candidate.k === recommendedK);
+  const alternatives = candidates
+    .filter((candidate) => candidate.k !== recommendedK)
+    .sort((left, right) => {
+      if (left.score !== right.score) {
+        return left.score - right.score;
+      }
+      return left.k - right.k;
+    });
+  const ranked = [...(recommended ? [recommended] : []), ...alternatives]
+    .slice(0, 3);
+  return new Map(
+    ranked.map((candidate, index) => [
+      candidate.k,
+      { label: labels[index], order: index + 1 },
+    ]),
+  );
+}
+
+function getResolutionOptionClass(
+  rank: RecommendationRank | null,
+  selected: boolean,
+): string {
+  const selectedClass = selected
+    ? 'ring-2 ring-[var(--accent-hover)]'
+    : 'opacity-55 hover:opacity-90';
+  if (!rank) {
+    return `${selectedClass} border-[var(--border)] text-[var(--text-secondary)]`;
+  }
+
+  const palette = {
+    Gold: 'border-[#d8b45a] bg-[rgb(216_180_90_/_0.18)] text-[var(--text-primary)]',
+    Silver:
+      'border-[#b9c0c9] bg-[rgb(185_192_201_/_0.14)] text-[var(--text-primary)]',
+    Bronze:
+      'border-[#b8895b] bg-[rgb(184_137_91_/_0.15)] text-[var(--text-primary)]',
+  }[rank.label];
+  return `${selectedClass} ${palette}`;
+}
+
+function toLandscapeClusters(
+  clusters: PersonalPlaystyleCluster[],
+  heroes: { id: string; displayName: string }[],
+): PlaystyleLandscapeCluster[] {
+  return clusters.map((cluster, index) => ({
+    id: cluster.id,
+    label: cluster.name ?? `Playstyle ${index + 1}`,
+    heroNames: cluster.heroIds.map(
+      (heroId) =>
+        heroes.find((hero) => hero.id === heroId)?.displayName ?? heroId,
+    ),
+    centroid: cluster.centroid,
+  }));
+}
+
+function provenanceLabel(cluster: PersonalPlaystyleCluster): string {
+  if (cluster.provenance === 'manual') {
+    return 'Manual';
+  }
+  if (
+    cluster.provenance === 'manual-edited' ||
+    cluster.membershipSource === 'manual'
+  ) {
+    return 'Edited';
+  }
+  return 'Computed';
+}
+
+function createManualClusterId(
+  playerId: string,
+  clusters: PersonalPlaystyleCluster[],
+): string {
+  const existingIds = new Set(clusters.map((cluster) => cluster.id));
+  let index = clusters.length + 1;
+  let id = `manual-${playerId}-${index}`;
+  while (existingIds.has(id)) {
+    index += 1;
+    id = `manual-${playerId}-${index}`;
+  }
+  return id;
+}
+
+function emptyCentroid(): CompleteHeroMetricMap {
+  return Object.fromEntries(
+    heroMetricIds.map((metricId) => [metricId, 0]),
+  ) as CompleteHeroMetricMap;
+}
+
+function positionForHero(
+  heroId: string,
+  evaluations: { heroId: string; position: EvaluationPosition }[],
+): DotaPosition | undefined {
+  return evaluations
+    .filter((evaluation) => evaluation.heroId === heroId)
+    .filter((evaluation) => isDotaPosition(evaluation.position))
+    .map((evaluation) => evaluation.position)
+    .filter((position): position is DotaPosition => isDotaPosition(position))
+    .sort((left, right) => left - right)[0];
+}
+
+function toComputedCollectiveObservation(
+  cluster: PersonalPlaystyleCluster,
+): PersonalPlaystyleCluster {
+  const configurationId = cluster.sourceConfigurationId ?? 'computed';
+  return {
+    ...cluster,
+    id: `computed-observation-${configurationId}-${cluster.id}`,
+    membershipSource: 'computed',
+    provenance: 'computed',
+  };
+}
+
+function toHumanCollectiveObservation(
+  cluster: PersonalPlaystyleCluster,
+): PersonalPlaystyleCluster {
+  return {
+    ...cluster,
+    id: `human-observation-${cluster.id}`,
+    membershipSource: 'manual',
+    provenance: cluster.provenance === 'manual' ? 'manual' : 'manual-edited',
+  };
+}
+
+function toClusterRadarSeries(cluster: PersonalPlaystyleCluster): RadarSeries {
+  return {
+    heroId: cluster.id,
+    heroName: cluster.name ?? 'Playstyle',
+    points: heroMetricIds.map((metricId) => ({
+      metricId,
+      label: heroMetricCopy[metricId].label,
+      value: cluster.centroid[metricId],
+    })),
+  };
+}

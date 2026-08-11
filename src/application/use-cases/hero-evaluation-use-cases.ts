@@ -1,9 +1,13 @@
 import type { Clock } from '@/application/services/clock';
 import {
   createEmptyHeroMetricMap,
+  defaultEvaluationPosition,
   heroMetricIds,
   heroMetricSchemaVersion,
+  isDotaPosition,
   legacyHeroMetricSchemaVersion,
+  type DotaPosition,
+  type EvaluationPosition,
   type HeroMetricMap,
   type HeroMetricValue,
   type LegacyPlayerHeroEvaluation,
@@ -19,11 +23,13 @@ export class LoadHeroEvaluation {
   async execute(
     playerId: string,
     heroId: string,
+    position: EvaluationPosition = defaultEvaluationPosition(),
   ): Promise<PlayerHeroEvaluationV2 | null> {
     const evaluation = await this.evaluations.findByPlayerHeroAndVersion(
       playerId,
       heroId,
       heroMetricSchemaVersion,
+      position,
     );
     return evaluation?.metricSchemaVersion === heroMetricSchemaVersion
       ? evaluation
@@ -37,11 +43,13 @@ export class LoadLegacyHeroEvaluation {
   async execute(
     playerId: string,
     heroId: string,
+    position: EvaluationPosition = defaultEvaluationPosition(),
   ): Promise<LegacyPlayerHeroEvaluation | null> {
     const evaluation = await this.evaluations.findByPlayerHeroAndVersion(
       playerId,
       heroId,
       legacyHeroMetricSchemaVersion,
+      position,
     );
     return evaluation?.metricSchemaVersion === legacyHeroMetricSchemaVersion
       ? evaluation
@@ -59,8 +67,13 @@ export class SaveHeroEvaluation {
   async execute(input: {
     playerId: string;
     heroId: string;
+    position?: EvaluationPosition;
     metrics: HeroMetricMap;
   }): Promise<PlayerHeroEvaluationV2> {
+    const position = input.position ?? defaultEvaluationPosition();
+    if (position !== null) {
+      assertValidPosition(position);
+    }
     assertValidMetrics(input.metrics);
     const playerHero = await this.playerHeroes.findByPlayerAndHero(
       input.playerId,
@@ -81,11 +94,13 @@ export class SaveHeroEvaluation {
       input.playerId,
       input.heroId,
       heroMetricSchemaVersion,
+      position,
     );
     const now = this.clock();
     const saved = await this.evaluations.save({
       playerId: input.playerId,
       heroId: input.heroId,
+      position,
       metricSchemaVersion: heroMetricSchemaVersion,
       metrics: input.metrics,
       createdAt: existing?.createdAt ?? now,
@@ -95,6 +110,18 @@ export class SaveHeroEvaluation {
       throw new Error('Unexpected hero metric schema version.');
     }
     return saved;
+  }
+}
+
+export function assertValidPosition(position: unknown): asserts position is DotaPosition {
+  if (!isDotaPosition(position)) {
+    throw new DomainValidationError([
+      {
+        code: 'invalid_option',
+        field: 'position',
+        message: 'La position Dota doit etre comprise entre 1 et 5.',
+      },
+    ]);
   }
 }
 

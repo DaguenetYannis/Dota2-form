@@ -1281,9 +1281,9 @@
       "primaryAttribute": "strength",
       "assetSlug": "abyssal_underlord",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/abyssal_underlord.png",
+      "imageLargeUrl": "/dota2heroes/205x115/abyssal_underlord.png",
+      "imageFullUrl": "/dota2heroes/256x144/abyssal_underlord.png"
     },
     {
       "id": "terrorblade",
@@ -1353,9 +1353,9 @@
       "primaryAttribute": "agility",
       "assetSlug": "monkey_king",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/monkey_king.png",
+      "imageLargeUrl": "/dota2heroes/205x115/monkey_king.png",
+      "imageFullUrl": "/dota2heroes/256x144/monkey_king.png"
     },
     {
       "id": "dark_willow",
@@ -1365,9 +1365,9 @@
       "primaryAttribute": "intelligence",
       "assetSlug": "dark_willow",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/dark_willow.png",
+      "imageLargeUrl": "/dota2heroes/205x115/dark_willow.png",
+      "imageFullUrl": "/dota2heroes/256x144/dark_willow.png"
     },
     {
       "id": "pangolier",
@@ -1377,9 +1377,9 @@
       "primaryAttribute": "universal",
       "assetSlug": "pangolier",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/pangolier.png",
+      "imageLargeUrl": "/dota2heroes/205x115/pangolier.png",
+      "imageFullUrl": "/dota2heroes/256x144/pangolier.png"
     },
     {
       "id": "grimstroke",
@@ -1389,9 +1389,9 @@
       "primaryAttribute": "intelligence",
       "assetSlug": "grimstroke",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/grimstroke.png",
+      "imageLargeUrl": "/dota2heroes/205x115/grimstroke.png",
+      "imageFullUrl": "/dota2heroes/256x144/grimstroke.png"
     },
     {
       "id": "hoodwink",
@@ -1401,9 +1401,9 @@
       "primaryAttribute": "agility",
       "assetSlug": "hoodwink",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/hoodwink.png",
+      "imageLargeUrl": "/dota2heroes/205x115/hoodwink.png",
+      "imageFullUrl": "/dota2heroes/256x144/hoodwink.png"
     },
     {
       "id": "void_spirit",
@@ -1413,9 +1413,9 @@
       "primaryAttribute": "universal",
       "assetSlug": "void_spirit",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/void_spirit.png",
+      "imageLargeUrl": "/dota2heroes/205x115/void_spirit.png",
+      "imageFullUrl": "/dota2heroes/256x144/void_spirit.png"
     },
     {
       "id": "snapfire",
@@ -1425,9 +1425,9 @@
       "primaryAttribute": "universal",
       "assetSlug": "snapfire",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/snapfire.png",
+      "imageLargeUrl": "/dota2heroes/205x115/snapfire.png",
+      "imageFullUrl": "/dota2heroes/256x144/snapfire.png"
     },
     {
       "id": "mars",
@@ -1437,9 +1437,9 @@
       "primaryAttribute": "strength",
       "assetSlug": "mars",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/mars.png",
+      "imageLargeUrl": "/dota2heroes/205x115/mars.png",
+      "imageFullUrl": "/dota2heroes/256x144/mars.png"
     },
     {
       "id": "ringmaster",
@@ -1449,9 +1449,9 @@
       "primaryAttribute": "intelligence",
       "assetSlug": "ringmaster",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/ringmaster.png",
+      "imageLargeUrl": "/dota2heroes/205x115/ringmaster.png",
+      "imageFullUrl": "/dota2heroes/256x144/ringmaster.png"
     },
     {
       "id": "dawnbreaker",
@@ -1461,9 +1461,9 @@
       "primaryAttribute": "strength",
       "assetSlug": "dawnbreaker",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/dawnbreaker.png",
+      "imageLargeUrl": "/dota2heroes/205x115/dawnbreaker.png",
+      "imageFullUrl": "/dota2heroes/256x144/dawnbreaker.png"
     },
     {
       "id": "marci",
@@ -1473,9 +1473,9 @@
       "primaryAttribute": "universal",
       "assetSlug": "marci",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/marci.png",
+      "imageLargeUrl": "/dota2heroes/205x115/marci.png",
+      "imageFullUrl": "/dota2heroes/256x144/marci.png"
     },
     {
       "id": "primal_beast",
@@ -1485,9 +1485,9 @@
       "primaryAttribute": "strength",
       "assetSlug": "primal_beast",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/primal_beast.png",
+      "imageLargeUrl": "/dota2heroes/205x115/primal_beast.png",
+      "imageFullUrl": "/dota2heroes/256x144/primal_beast.png"
     },
     {
       "id": "muerta",
@@ -1497,9 +1497,9 @@
       "primaryAttribute": "intelligence",
       "assetSlug": "muerta",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/muerta.png",
+      "imageLargeUrl": "/dota2heroes/205x115/muerta.png",
+      "imageFullUrl": "/dota2heroes/256x144/muerta.png"
     },
     {
       "id": "kez",
@@ -1509,9 +1509,9 @@
       "primaryAttribute": "agility",
       "assetSlug": "kez",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/kez.png",
+      "imageLargeUrl": "/dota2heroes/205x115/kez.png",
+      "imageFullUrl": "/dota2heroes/256x144/kez.png"
     },
     {
       "id": "largo",
@@ -1521,9 +1521,9 @@
       "primaryAttribute": "strength",
       "assetSlug": "largo",
       "isActive": true,
-      "imageSmallUrl": null,
-      "imageLargeUrl": null,
-      "imageFullUrl": null
+      "imageSmallUrl": "/dota2heroes/59x33/largo.png",
+      "imageLargeUrl": "/dota2heroes/205x115/largo.png",
+      "imageFullUrl": "/dota2heroes/256x144/largo.png"
     }
   ]
 }

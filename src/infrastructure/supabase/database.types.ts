@@ -194,6 +194,7 @@ export interface Database {
         Row: {
           player_id: string;
           hero_id: string;
+          position: number | null;
           metric_schema_version: number;
           metrics: Json;
           created_at: string;
@@ -202,6 +203,7 @@ export interface Database {
         Insert: {
           player_id: string;
           hero_id: string;
+          position?: number | null;
           metric_schema_version: number;
           metrics: Json;
           created_at: string;

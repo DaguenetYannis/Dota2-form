@@ -122,10 +122,32 @@ describe('HeroDetail', () => {
       }),
     ).toBeInTheDocument();
     expect(
-      await screen.findByRole('img', {
+      (
+        await screen.findAllByRole('img', {
         name: /Radar personnel comparant Axe/i,
-      }),
+        })
+      ).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getByRole('heading', { name: /community comparison/i }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/n = 3/i)).toBeInTheDocument();
+    const communitySection = screen
+      .getByRole('heading', { name: /community comparison/i })
+      .closest('section');
+    expect(communitySection).not.toBeNull();
+    await user.click(
+      within(communitySection as HTMLElement).getByRole('checkbox', {
+        name: /^5$/,
+      }),
+    );
+    await user.click(
+      within(communitySection as HTMLElement).getByRole('checkbox', {
+        name: /^3$/,
+      }),
+    );
+    expect(screen.getByText(/n = 1 - low sample/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Low sample/i)).toBeInTheDocument();
     expect(screen.getByRole('table')).toHaveTextContent('Mobilité');
     expect(screen.getByRole('table')).toHaveTextContent('Dépendance au farm');
     expect(screen.getByRole('table')).not.toHaveTextContent('Pick-off');
@@ -135,7 +157,7 @@ describe('HeroDetail', () => {
 
     expect(await screen.findByText(/S.*rie 2: Bane/i)).toBeInTheDocument();
     expect(screen.getAllByRole('table').at(-1)).toHaveTextContent('Bane');
-  });
+  }, 10000);
 
   it('saves score 0 matchups with visible feedback and updates filters immediately', async () => {
     const user = userEvent.setup();

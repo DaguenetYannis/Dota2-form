@@ -7,8 +7,10 @@ import {
   getHeroMatchupCatalogueCounts,
   type MatchupCategoryFilter,
 } from '@/application/queries/filter-hero-matchup-catalogue';
+import { CollapsiblePanel } from '@/components/collapsible-panel';
 import { HeroThumbnail } from '@/components/hero-thumbnail';
 import { SaveStatus, type SaveState } from '@/components/save-status';
+import { RadarChart } from '@/components/visualizations/radar-chart';
 import type { Hero } from '@/domain/entities/hero';
 import {
   getMatchupCategory,
@@ -19,15 +21,24 @@ import {
 } from '@/domain/entities/player-hero-matchup';
 import {
   createEmptyHeroMetricMap,
+  defaultEvaluationPosition,
   getHeroEvaluationProgress,
   heroMetricIds,
+  isCurrentHeroEvaluation,
   isCompleteHeroEvaluation,
+  type DotaPosition,
+  type EvaluationPosition,
   type HeroMetricId,
   type HeroMetricMap,
   type HeroMetricScore,
   type LegacyPlayerHeroEvaluation,
   type PlayerHeroEvaluationV2,
 } from '@/domain/entities/player-hero-evaluation';
+import {
+  communitySummaryToRadarSeries,
+  MeanCommunityHeroMetricAggregator,
+} from '@/application/services/community-hero-metric-aggregator';
+import { communityHeroEvaluationFixture } from '@/infrastructure/repositories/community-hero-evaluation-fixture';
 import { useAppState } from '@/lib/app-state';
 import {
   heroMetricCopy,
@@ -77,6 +88,8 @@ const matchupScoreOrderByCategory: Record<MatchupCategory, HeroMatchupScore[]> =
     neutral: [2, 3, 4],
     favorable: [6, 5],
   };
+const dotaPositions = [1, 2, 3, 4, 5] as const;
+const communityAggregator = new MeanCommunityHeroMetricAggregator();
 
 export function HeroDetail({ heroId }: { heroId: string }) {
   const {
@@ -100,6 +113,11 @@ export function HeroDetail({ heroId }: { heroId: string }) {
   const [metrics, setMetrics] = useState<HeroMetricMap>(
     createEmptyHeroMetricMap(),
   );
+  const [selectedEvaluationPosition, setSelectedEvaluationPosition] =
+    useState<EvaluationPosition>(defaultEvaluationPosition());
+  const [selectedCommunityPositions, setSelectedCommunityPositions] = useState<
+    DotaPosition[]
+  >([3]);
   const [evaluation, setEvaluation] = useState<PlayerHeroEvaluationV2 | null>(
     null,
   );
@@ -127,11 +145,16 @@ export function HeroDetail({ heroId }: { heroId: string }) {
   );
   const [timingStart, setTimingStart] = useState(20);
   const [timingEnd, setTimingEnd] = useState(25);
+  const loadHeroEvaluationRef = useRef(loadHeroEvaluation);
+  const loadLegacyHeroEvaluationRef = useRef(loadLegacyHeroEvaluation);
+  const loadHeroMatchupsRef = useRef(loadHeroMatchups);
   const selectedComparisonIdsRef = useRef<string[]>([]);
   const [status, setStatus] = useState<SaveState>('idle');
 
   const hero = heroes.find((item) => item.id === heroId) ?? null;
   const playerHero = heroPool.find((item) => item.heroId === heroId) ?? null;
+  const currentPlayerId = currentPlayer?.id ?? null;
+  const playerHeroId = playerHero?.id ?? null;
   const categoryNames = playerHeroCategories
     .filter((assignment) => assignment.heroId === heroId)
     .map(
@@ -142,13 +165,25 @@ export function HeroDetail({ heroId }: { heroId: string }) {
     .filter((name): name is string => Boolean(name));
 
   useEffect(() => {
+    loadHeroEvaluationRef.current = loadHeroEvaluation;
+    loadLegacyHeroEvaluationRef.current = loadLegacyHeroEvaluation;
+    loadHeroMatchupsRef.current = loadHeroMatchups;
+  }, [loadHeroEvaluation, loadHeroMatchups, loadLegacyHeroEvaluation]);
+
+  useEffect(() => {
     let ignore = false;
     async function load() {
-      if (!currentPlayer || !playerHero) {
+      if (!currentPlayerId || !playerHeroId) {
         return;
       }
-      const loaded = await loadHeroEvaluation(heroId);
-      const legacy = await loadLegacyHeroEvaluation(heroId);
+      const loaded = await loadHeroEvaluationRef.current(
+        heroId,
+        selectedEvaluationPosition,
+      );
+      const legacy = await loadLegacyHeroEvaluationRef.current(
+        heroId,
+        selectedEvaluationPosition,
+      );
       if (ignore) {
         return;
       }
@@ -162,13 +197,7 @@ export function HeroDetail({ heroId }: { heroId: string }) {
     return () => {
       ignore = true;
     };
-  }, [
-    currentPlayer,
-    heroId,
-    loadHeroEvaluation,
-    loadLegacyHeroEvaluation,
-    playerHero,
-  ]);
+  }, [currentPlayerId, heroId, playerHeroId, selectedEvaluationPosition]);
 
   useEffect(() => {
     if (!playerHero) {
@@ -181,10 +210,10 @@ export function HeroDetail({ heroId }: { heroId: string }) {
   useEffect(() => {
     let ignore = false;
     async function load() {
-      if (!currentPlayer || !playerHero) {
+      if (!currentPlayerId || !playerHeroId) {
         return;
       }
-      const loaded = await loadHeroMatchups(heroId);
+      const loaded = await loadHeroMatchupsRef.current(heroId);
       if (!ignore) {
         setMatchups(loaded);
       }
@@ -193,11 +222,31 @@ export function HeroDetail({ heroId }: { heroId: string }) {
     return () => {
       ignore = true;
     };
-  }, [currentPlayer, heroId, loadHeroMatchups, playerHero, heroMatchups]);
+  }, [currentPlayerId, heroId, playerHeroId]);
 
   const progress = getHeroEvaluationProgress(evaluation);
   const ownSeries =
     evaluation && hero ? toRadarSeries(evaluation, hero.displayName) : null;
+  const communitySummary = useMemo(
+    () =>
+      communityAggregator.aggregate(
+        heroId,
+        selectedCommunityPositions,
+        [
+          ...communityHeroEvaluationFixture,
+          ...heroEvaluations.filter(isCurrentHeroEvaluation),
+        ],
+        { excludePlayerId: currentPlayer?.id },
+      ),
+    [currentPlayer?.id, heroEvaluations, heroId, selectedCommunityPositions],
+  );
+  const communitySeries =
+    hero && communitySummary
+      ? communitySummaryToRadarSeries(
+          communitySummary,
+          `Community ${formatPositions(selectedCommunityPositions)}`,
+        )
+      : null;
 
   const comparisonOptions = useMemo(
     () =>
@@ -275,10 +324,14 @@ export function HeroDetail({ heroId }: { heroId: string }) {
 
   async function handleSave() {
     setStatus('saving');
-    const saved = await saveHeroEvaluation(heroId, metrics);
+    const saved = await saveHeroEvaluation(
+      heroId,
+      metrics,
+      selectedEvaluationPosition,
+    );
     setStatus(saved ? 'saved' : 'failed');
     if (saved) {
-      const loaded = await loadHeroEvaluation(heroId);
+      const loaded = await loadHeroEvaluation(heroId, selectedEvaluationPosition);
       setEvaluation(loaded);
     }
   }
@@ -420,6 +473,19 @@ export function HeroDetail({ heroId }: { heroId: string }) {
     });
   }
 
+  function toggleCommunityPosition(position: DotaPosition) {
+    setSelectedCommunityPositions((current) => {
+      const next = current.includes(position)
+        ? current.filter((item) => item !== position)
+        : [...current, position].sort((left, right) => left - right);
+      return next.length > 0 ? next : current;
+    });
+  }
+
+  function selectAllCommunityPositions() {
+    setSelectedCommunityPositions([...dotaPositions]);
+  }
+
   if (!currentPlayer) {
     return (
       <section className="grid gap-4">
@@ -493,17 +559,10 @@ export function HeroDetail({ heroId }: { heroId: string }) {
         </p>
       ) : null}
 
-      <section className="grid gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-panel)]">
-          <div>
-            <h2 className="text-xl font-semibold text-[var(--text-primary)]">
-              Timing de combat
-            </h2>
-            <p className="text-sm text-[var(--text-secondary)]">
-              Dans une partie normale, entre quelles minutes souhaites-tu
-              commencer a rejoindre activement les combats avec{' '}
-              {hero.displayName} ?
-            </p>
-          </div>
+      <CollapsiblePanel
+        description={`Dans une partie normale, entre quelles minutes souhaites-tu commencer a rejoindre activement les combats avec ${hero.displayName} ?`}
+        title="Timing de combat"
+      >
           <p className="text-sm text-[var(--text-secondary)]">
             Choisis une fenêtre. La première borne indique le moment le plus tôt
             où tu souhaites commencer à te battre activement. La seconde indique
@@ -542,10 +601,14 @@ export function HeroDetail({ heroId }: { heroId: string }) {
               Effacer le timing
             </button>
           </div>
-      </section>
+      </CollapsiblePanel>
 
-      <section className="grid gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-panel)]">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <CollapsiblePanel
+        actions={<SaveStatus state={status} />}
+        description={`Réponds selon ta manière de jouer ${hero.displayName}, pas selon une valeur objective du héros.`}
+        title="Evaluation personnelle"
+      >
+        <div className="hidden">
           <div>
             <h2 className="text-xl font-semibold text-[var(--text-primary)]">
               Évaluation personnelle
@@ -555,8 +618,29 @@ export function HeroDetail({ heroId }: { heroId: string }) {
               une valeur objective du héros.
             </p>
           </div>
-          <SaveStatus state={status} />
         </div>
+        <label className="grid max-w-xs gap-2 text-sm font-semibold text-[var(--text-primary)]">
+          Position evaluee
+          <select
+            className="min-h-10 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] px-3 text-[var(--text-primary)]"
+            value={selectedEvaluationPosition ?? 'unknown'}
+            onChange={(event) => {
+              const next =
+                event.target.value === 'unknown'
+                  ? null
+                  : (Number(event.target.value) as DotaPosition);
+              setSelectedEvaluationPosition(next);
+              setStatus('idle');
+            }}
+          >
+            <option value="unknown">Position unknown</option>
+            {dotaPositions.map((position) => (
+              <option key={position} value={position}>
+                Position {position}
+              </option>
+            ))}
+          </select>
+        </label>
 
         {legacyEvaluation && !evaluation ? (
           <p className="rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] p-4 text-sm text-[var(--text-secondary)]">
@@ -589,12 +673,9 @@ export function HeroDetail({ heroId }: { heroId: string }) {
             Enregistrer l&apos;évaluation
           </button>
         </div>
-      </section>
+      </CollapsiblePanel>
 
-      <section className="grid gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-panel)]">
-        <h2 className="text-xl font-semibold text-[var(--text-primary)]">
-          Profil radar
-        </h2>
+      <CollapsiblePanel title="Profil radar">
         <p className="text-sm text-[var(--text-secondary)]">
           Ce radar décrit ta perception et ton utilisation du héros. Une valeur
           élevée représente une caractéristique marquée, pas nécessairement une
@@ -622,8 +703,62 @@ export function HeroDetail({ heroId }: { heroId: string }) {
           evaluations={evaluation ? [evaluation] : []}
           heroes={heroes}
         />
-      </section>
-      <section className="grid gap-5 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-panel)]">
+        {ownSeries && communitySeries ? (
+          <section className="grid gap-3 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-semibold text-[var(--text-primary)]">
+                  Community comparison
+                </h3>
+                <p className="text-sm text-[var(--text-secondary)]">
+                  Your {formatEvaluationPosition(selectedEvaluationPosition)} rating vs community{' '}
+                  {formatPositions(selectedCommunityPositions)}.
+                </p>
+              </div>
+              <p className="text-sm font-semibold text-[var(--text-primary)]">
+                n = {communitySummary.sampleCount}
+                {communitySummary.lowSample ? ' - Low sample' : ''}
+              </p>
+            </div>
+            <fieldset className="grid gap-2">
+              <legend className="text-sm font-semibold text-[var(--text-primary)]">
+                Community positions
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                <label className="inline-flex min-h-9 items-center gap-2 rounded-md border border-[var(--border)] px-3 text-sm text-[var(--text-primary)]">
+                  <input
+                    checked={selectedCommunityPositions.length === 5}
+                    type="checkbox"
+                    onChange={selectAllCommunityPositions}
+                  />
+                  All
+                </label>
+                {dotaPositions.map((position) => (
+                  <label
+                    key={position}
+                    className="inline-flex min-h-9 items-center gap-2 rounded-md border border-[var(--border)] px-3 text-sm text-[var(--text-primary)]"
+                  >
+                    <input
+                      checked={selectedCommunityPositions.includes(position)}
+                      type="checkbox"
+                      onChange={() => toggleCommunityPosition(position)}
+                    />
+                    {position}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {communitySummary.lowSample ? (
+              <p className="rounded border border-[var(--border)] px-3 py-2 text-sm text-[var(--text-secondary)]">
+                Low sample: broaden positions manually if you want a less narrow
+                benchmark.
+              </p>
+            ) : null}
+            <RadarChart series={[ownSeries, communitySeries]} />
+          </section>
+        ) : null}
+      </CollapsiblePanel>
+      <CollapsiblePanel title="Matchups">
         <div>
           <h2 className="text-xl font-semibold text-[var(--text-primary)]">
             Matchups
@@ -726,11 +861,8 @@ export function HeroDetail({ heroId }: { heroId: string }) {
             })}
           </div>
         </div>
-      </section>
-      <section className="grid gap-4 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-panel)]">
-        <h2 className="text-xl font-semibold text-[var(--text-primary)]">
-          Comparer
-        </h2>
+      </CollapsiblePanel>
+      <CollapsiblePanel title="Comparer">
         {!complete ? (
           <p className="text-sm text-[var(--text-secondary)]">
             Termine l&apos;évaluation de {hero.displayName} pour comparer ce
@@ -796,7 +928,7 @@ export function HeroDetail({ heroId }: { heroId: string }) {
             ) : null}
           </>
         )}
-      </section>
+      </CollapsiblePanel>
     </section>
   );
 }
@@ -1174,7 +1306,7 @@ function getMatchupStatusText(
   return matchup ? 'Enregistré' : 'Non évalué';
 }
 
-function RadarChart({ series }: { series: RadarSeries[] }) {
+function EmbeddedRadarChart({ series }: { series: RadarSeries[] }) {
   const size = 320;
   const center = size / 2;
   const maxRadius = 118;
@@ -1365,4 +1497,15 @@ function formatMinuteRange(start: number, end: number): string {
 
 function formatMinute(value: number): string {
   return value === 60 ? '60 min ou plus' : `${value} min`;
+}
+
+function formatPositions(positions: DotaPosition[]): string {
+  if (positions.length === dotaPositions.length) {
+    return 'All positions';
+  }
+  return `pos ${positions.join('+')}`;
+}
+
+function formatEvaluationPosition(position: EvaluationPosition): string {
+  return position === null ? 'unknown-position' : `position ${position}`;
 }

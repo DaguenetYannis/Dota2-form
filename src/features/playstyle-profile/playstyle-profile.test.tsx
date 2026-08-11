@@ -1,0 +1,469 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { AppStateProvider, useAppState } from '@/lib/app-state';
+import type { HeroMetricMap } from '@/domain/entities/player-hero-evaluation';
+import { PlayerSpace } from '@/features/player-space/player-space';
+
+const aggressive: HeroMetricMap = {
+  mobility: 5,
+  hero_damage: 5,
+  farm_dependency: 1,
+  building_damage: 1,
+  enabler: 1,
+  save: 0,
+  control: 5,
+  teamfight: 5,
+  initiation: 5,
+};
+
+const defensive: HeroMetricMap = {
+  mobility: 1,
+  hero_damage: 1,
+  farm_dependency: 1,
+  building_damage: 0,
+  enabler: 5,
+  save: 5,
+  control: 2,
+  teamfight: 3,
+  initiation: 1,
+};
+
+describe('PlaystyleProfile', () => {
+  it('renders several clusters with suggestions and saves a custom name', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppStateProvider>
+        <ResolvedPlayerSpace pseudo="Nerros" />
+      </AppStateProvider>,
+    );
+
+    await screen.findByRole('tab', { name: /questionnaire/i });
+    expect(screen.getByRole('tab', { name: /hero pool/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: /playstyle profile/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /hero pool/i }));
+    expect(
+      await screen.findByRole('heading', { name: /hero pool/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /playstyle profile/i }));
+    expect(
+      await screen.findByRole('heading', { name: /your playstyles/i }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: /radar personnel/i })).toHaveLength(
+      2,
+    );
+    expect(
+      screen.getByRole('slider', { name: /playstyle resolution/i }),
+    ).toHaveValue('2');
+    expect(
+      screen.getByRole('heading', { name: /^playstyle landscape$/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: /^playstyle landscape$/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        name: /collective playstyle landscape/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: /collective playstyle landscape/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('button', { name: /select my playstyle/i }).length,
+    ).toBeGreaterThan(0);
+    const personalLandscapeSection = screen
+      .getByRole('heading', { name: /^playstyle landscape$/i })
+      .closest('section');
+    const collectiveLandscapeSection = screen
+      .getByRole('heading', {
+        name: /^collective playstyle landscape$/i,
+      })
+      .closest('section');
+    expect(personalLandscapeSection).not.toBeNull();
+    expect(collectiveLandscapeSection).not.toBeNull();
+
+    await user.click(
+      within(personalLandscapeSection as HTMLElement).getByRole('button', {
+        name: /collapse/i,
+      }),
+    );
+    expect(
+      screen.queryByRole('img', { name: /^playstyle landscape$/i }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(personalLandscapeSection as HTMLElement).getByRole('button', {
+        name: /expand/i,
+      }),
+    );
+    expect(
+      screen.getByRole('img', { name: /^playstyle landscape$/i }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(collectiveLandscapeSection as HTMLElement).getByRole('button', {
+        name: /collapse/i,
+      }),
+    );
+    expect(
+      screen.queryByRole('img', {
+        name: /^collective playstyle landscape$/i,
+      }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      within(collectiveLandscapeSection as HTMLElement).getByRole('button', {
+        name: /expand/i,
+      }),
+    );
+    expect(
+      screen.getByRole('img', {
+        name: /^collective playstyle landscape$/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /2 playstyles, gold recommended/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /3 playstyles, silver recommended/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /4 playstyles, bronze recommended/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^4 playstyles/i }));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('img', { name: /radar personnel/i }),
+      ).toHaveLength(4),
+    );
+    await user.click(
+      screen.getByRole('button', { name: /select playstyle 1/i }),
+    );
+    expect(
+      screen.getByRole('article', { name: /playstyle card 1/i }),
+    ).toHaveClass('ring-2');
+    expect(screen.getAllByText(/\d+%/).length).toBeGreaterThan(0);
+
+    const firstCard = screen.getByRole('article', {
+      name: /playstyle card 1/i,
+    });
+    await user.clear(within(firstCard).getByLabelText(/name it yourself/i));
+    await user.type(
+      within(firstCard).getByLabelText(/name it yourself/i),
+      'My Fight Button',
+    );
+    await user.click(within(firstCard).getByRole('button', { name: /^save$/i }));
+
+    expect(await within(firstCard).findByText(/enregistr/i)).toBeInTheDocument();
+  });
+
+  it('supports draft hero membership edits and saves them as manual overrides', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppStateProvider>
+        <ResolvedPlayerSpace pseudo="ManualEditor" />
+      </AppStateProvider>,
+    );
+
+    await screen.findByRole('tab', { name: /questionnaire/i });
+    await user.click(screen.getByRole('tab', { name: /playstyle profile/i }));
+    expect(
+      await screen.findByRole('heading', { name: /your playstyles/i }),
+    ).toBeInTheDocument();
+
+    expect(screen.getAllByRole('img', { name: /radar personnel/i })).toHaveLength(
+      2,
+    );
+    dragHeroBetweenCards('Axe', 1, 2);
+    expect(
+      within(playstyleCard(1)).queryByRole('img', { name: /Axe hero image/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(playstyleCard(2)).getByRole('img', { name: /Axe hero image/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /cancel\/reset changes/i }));
+    expect(
+      within(playstyleCard(1)).getByRole('img', { name: /Axe hero image/i }),
+    ).toBeInTheDocument();
+
+    dragHeroBetweenCards('Axe', 1, 2);
+    await user.click(screen.getByRole('button', { name: /^save changes$/i }));
+    expect(await screen.findByText(/memberships enregistr/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^4 playstyles/i }));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('img', { name: /radar personnel/i }),
+      ).toHaveLength(4),
+    );
+    expect(screen.getAllByText(/^Computed$/i).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('correction-probe')).toHaveTextContent(
+      'move:axe:3',
+    );
+  });
+
+  it('creates, cancels, and saves a fully manual playstyle at the selected resolution', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppStateProvider>
+        <ResolvedPlayerSpace pseudo="ManualCreator" />
+      </AppStateProvider>,
+    );
+
+    await screen.findByRole('tab', { name: /questionnaire/i });
+    await user.click(screen.getByRole('tab', { name: /playstyle profile/i }));
+    expect(
+      await screen.findByRole('heading', { name: /your playstyles/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^3 playstyles/i }));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('img', { name: /radar personnel/i }),
+      ).toHaveLength(3),
+    );
+    await user.click(screen.getByRole('button', { name: /add manual playstyle/i }));
+    expect(screen.getByRole('slider', { name: /playstyle resolution/i })).toHaveValue(
+      '4',
+    );
+    expect(screen.getAllByRole('img', { name: /radar personnel/i })).toHaveLength(
+      4,
+    );
+    expect(screen.getByText(/drop heroes here/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^save changes$/i }));
+    expect(
+      await screen.findByText(/impossible de sauvegarder un playstyle vide/i),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText(/allow heroes in multiple playstyles/i));
+    dragHeroBetweenCards('Axe', 1, 4);
+    await user.type(
+      within(playstyleCard(4)).getByLabelText(/name it yourself/i),
+      'Blink Initiators',
+    );
+    await user.click(screen.getByRole('button', { name: /^save changes$/i }));
+
+    expect(await screen.findByText(/memberships enregistr/i)).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: /playstyle resolution/i })).toHaveValue(
+      '4',
+    );
+    expect(screen.getAllByRole('img', { name: /radar personnel/i })).toHaveLength(
+      4,
+    );
+    expect(
+      within(playstyleCard(4)).getByText('Blink Initiators'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^Manual$/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^3 playstyles/i }));
+    await waitFor(() =>
+      expect(
+        screen.getAllByRole('img', { name: /radar personnel/i }),
+      ).toHaveLength(3),
+    );
+    expect(screen.queryByText('Blink Initiators')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /^4 playstyles/i }));
+    await waitFor(() =>
+      expect(
+        within(playstyleCard(4)).getByText('Blink Initiators'),
+      ).toBeInTheDocument(),
+    );
+  });
+
+  it('allows duplicate overlapping manual playstyles with the same label', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppStateProvider>
+        <ResolvedPlayerSpace pseudo="ManualDuplicates" />
+      </AppStateProvider>,
+    );
+
+    await screen.findByRole('tab', { name: /questionnaire/i });
+    await user.click(screen.getByRole('tab', { name: /playstyle profile/i }));
+    expect(
+      await screen.findByRole('heading', { name: /your playstyles/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText(/allow heroes in multiple playstyles/i));
+    await user.click(screen.getByRole('button', { name: /add manual playstyle/i }));
+    await user.click(screen.getByRole('button', { name: /add manual playstyle/i }));
+
+    dragHeroBetweenCards('Axe', 1, 3);
+    dragHeroBetweenCards('Axe', 1, 4);
+    dragHeroBetweenCards('Bane', 2, 4);
+    await user.click(
+      within(playstyleCard(4)).getByRole('button', {
+        name: /remove axe from playstyle 4/i,
+      }),
+    );
+    expect(
+      within(playstyleCard(4)).queryByRole('img', { name: /Axe hero image/i }),
+    ).not.toBeInTheDocument();
+    dragHeroBetweenCards('Axe', 1, 4);
+    await user.type(
+      within(playstyleCard(3)).getByLabelText(/name it yourself/i),
+      'Same View',
+    );
+    await user.type(
+      within(playstyleCard(4)).getByLabelText(/name it yourself/i),
+      'Same View',
+    );
+    await user.click(screen.getByRole('button', { name: /^save changes$/i }));
+
+    expect(await screen.findByText(/memberships enregistr/i)).toBeInTheDocument();
+    expect(within(playstyleCard(3)).getByText('Same View')).toBeInTheDocument();
+    expect(within(playstyleCard(4)).getByText('Same View')).toBeInTheDocument();
+    expect(
+      within(playstyleCard(3)).getByRole('img', { name: /Axe hero image/i }),
+    ).toBeInTheDocument();
+    expect(
+      within(playstyleCard(4)).getByRole('img', { name: /Axe hero image/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('correction-probe')).toHaveTextContent(
+      'add-membership:axe:3',
+    );
+    expect(screen.getByTestId('correction-probe')).toHaveTextContent(
+      'remove-membership:axe:3',
+    );
+  });
+
+  it('filters collective landscape observations by computed and human provenance', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppStateProvider>
+        <ResolvedPlayerSpace pseudo="CollectiveFilters" />
+      </AppStateProvider>,
+    );
+
+    await screen.findByRole('tab', { name: /questionnaire/i });
+    await user.click(screen.getByRole('tab', { name: /playstyle profile/i }));
+    expect(
+      await screen.findByRole('heading', { name: /your playstyles/i }),
+    ).toBeInTheDocument();
+
+    const firstCard = playstyleCard(1);
+    await user.type(
+      within(firstCard).getByLabelText(/name it yourself/i),
+      'Saved Filter Test',
+    );
+    await user.click(within(firstCard).getByRole('button', { name: /^save$/i }));
+    expect(await within(firstCard).findByText(/enregistr/i)).toBeInTheDocument();
+
+    expect(screen.getByLabelText(/^computed$/i)).toBeChecked();
+    expect(screen.getByLabelText(/^human$/i)).toBeChecked();
+    await user.click(screen.getByLabelText(/^computed$/i));
+    expect(screen.getByLabelText(/^computed$/i)).not.toBeChecked();
+    expect(screen.getByLabelText(/^human$/i)).toBeChecked();
+    expect(
+      screen.getByRole('img', { name: /collective playstyle landscape/i }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/^human$/i));
+    expect(screen.getByLabelText(/^human$/i)).not.toBeChecked();
+    expect(
+      screen.getByRole('img', { name: /collective playstyle landscape/i }),
+    ).toBeInTheDocument();
+  });
+});
+
+function ResolvedPlayerSpace({ pseudo }: { pseudo: string }) {
+  const { currentPlayer, resolvePlayer, addHero, saveHeroEvaluation } =
+    useAppState();
+  const didResolve = useRef(false);
+  const didSetup = useRef(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    if (didResolve.current) {
+      return;
+    }
+    didResolve.current = true;
+    void resolvePlayer(pseudo);
+  }, [pseudo, resolvePlayer]);
+
+  useEffect(() => {
+    if (!currentPlayer || didSetup.current) {
+      return;
+    }
+    didSetup.current = true;
+    const player = currentPlayer;
+    async function setup() {
+      for (const heroId of ['axe', 'earthshaker', 'bane', 'dazzle']) {
+        await addHero({
+          playerId: player.id,
+          heroId,
+          roles: [],
+          poolTier: 'comfortable',
+          comfort: 3,
+          confidence: 3,
+          recentExperience: 3,
+          blindPickConfidence: 3,
+          flexPick: false,
+          preferredDraftPhase: 'flexible',
+          preferredPlaystyles: [],
+          requiredAlliedFeatures: [],
+          personalNotes: '',
+        });
+      }
+      await saveHeroEvaluation('axe', aggressive, 3);
+      await saveHeroEvaluation('earthshaker', aggressive, 3);
+      await saveHeroEvaluation('bane', defensive, 3);
+      await saveHeroEvaluation('dazzle', defensive, 3);
+      setReady(true);
+    }
+    void setup();
+  }, [addHero, currentPlayer, saveHeroEvaluation]);
+
+  return ready ? (
+    <>
+      <PlayerSpace />
+      <CorrectionProbe />
+    </>
+  ) : (
+    <p>Chargement</p>
+  );
+}
+
+function CorrectionProbe() {
+  const { playstyleCorrections } = useAppState();
+  return (
+    <output data-testid="correction-probe">
+      {playstyleCorrections
+        .map(
+          (correction) =>
+            `${correction.action}:${correction.heroId ?? 'none'}:${
+              correction.position ?? 'none'
+            }`,
+        )
+        .join('|')}
+    </output>
+  );
+}
+
+function playstyleCard(index: number): HTMLElement {
+  return screen.getByRole('article', {
+    name: new RegExp(`playstyle card ${index}`, 'i'),
+  });
+}
+
+function dragHeroBetweenCards(heroName: string, sourceIndex: number, targetIndex: number) {
+  const dataTransfer = {
+    effectAllowed: '',
+    setData: () => undefined,
+  };
+  fireEvent.dragStart(
+    within(playstyleCard(sourceIndex)).getByRole('img', {
+      name: new RegExp(`${heroName} hero image`, 'i'),
+    }),
+    { dataTransfer },
+  );
+  fireEvent.dragOver(playstyleCard(targetIndex), { dataTransfer });
+  fireEvent.drop(playstyleCard(targetIndex), { dataTransfer });
+}

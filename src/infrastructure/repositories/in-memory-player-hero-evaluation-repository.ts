@@ -1,4 +1,8 @@
-import type { PlayerHeroEvaluation } from '@/domain/entities/player-hero-evaluation';
+import {
+  defaultEvaluationPosition,
+  type EvaluationPosition,
+  type PlayerHeroEvaluation,
+} from '@/domain/entities/player-hero-evaluation';
 import type { PlayerHeroEvaluationRepository } from '@/domain/repositories/player-hero-evaluation-repository';
 
 export class InMemoryPlayerHeroEvaluationRepository implements PlayerHeroEvaluationRepository {
@@ -8,17 +12,34 @@ export class InMemoryPlayerHeroEvaluationRepository implements PlayerHeroEvaluat
     playerId: string,
     heroId: string,
     metricSchemaVersion: PlayerHeroEvaluation['metricSchemaVersion'],
+    position: EvaluationPosition = defaultEvaluationPosition(),
   ): Promise<PlayerHeroEvaluation | null> {
     return (
-      this.evaluations.get(toKey(playerId, heroId, metricSchemaVersion)) ?? null
+      this.evaluations.get(toKey(playerId, heroId, metricSchemaVersion, position)) ??
+      null
+    );
+  }
+
+  async findByPlayerHeroPositionAndVersion(
+    playerId: string,
+    heroId: string,
+    position: EvaluationPosition,
+    metricSchemaVersion: PlayerHeroEvaluation['metricSchemaVersion'],
+  ): Promise<PlayerHeroEvaluation | null> {
+    return this.findByPlayerHeroAndVersion(
+      playerId,
+      heroId,
+      metricSchemaVersion,
+      position,
     );
   }
 
   async findByPlayerAndHero(
     playerId: string,
     heroId: string,
+    position: EvaluationPosition = defaultEvaluationPosition(),
   ): Promise<PlayerHeroEvaluation | null> {
-    return this.findByPlayerHeroAndVersion(playerId, heroId, 2);
+    return this.findByPlayerHeroAndVersion(playerId, heroId, 2, position);
   }
 
   async save(evaluation: PlayerHeroEvaluation): Promise<PlayerHeroEvaluation> {
@@ -27,6 +48,7 @@ export class InMemoryPlayerHeroEvaluationRepository implements PlayerHeroEvaluat
         evaluation.playerId,
         evaluation.heroId,
         evaluation.metricSchemaVersion,
+        evaluation.position,
       ),
       evaluation,
     );
@@ -60,6 +82,7 @@ function toKey(
   playerId: string,
   heroId: string,
   metricSchemaVersion: PlayerHeroEvaluation['metricSchemaVersion'],
+  position: EvaluationPosition,
 ): string {
-  return `${playerId}:${heroId}:${metricSchemaVersion}`;
+  return `${playerId}:${heroId}:${metricSchemaVersion}:${position ?? 'unknown'}`;
 }

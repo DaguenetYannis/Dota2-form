@@ -8,6 +8,7 @@ const sourceFileName = 'opendota-heroes.json';
 const generatedFileName = 'heroes.json';
 const provenanceFileName = 'heroes.provenance.json';
 const diagnosticsFileName = 'heroes.diagnostics.json';
+const imageManifestFileName = 'manifest.csv';
 
 const sourceUrl =
   'https://raw.githubusercontent.com/odota/dotaconstants/master/build/heroes.json';
@@ -19,6 +20,11 @@ const supportedSizes = {
   small: { folder: '59x33', suffix: '_sb.png' },
   large: { folder: '205x115', suffix: '_lg.png' },
   full: { folder: '256x144', suffix: '_full.png' },
+};
+const manifestFolderAliases = {
+  small: '59x33',
+  large: '205x115',
+  full: '256x144',
 };
 
 function normalizePrimaryAttribute(value) {
@@ -36,7 +42,12 @@ function normalizePrimaryAttribute(value) {
   }
 }
 
-function resolveImageUrl(assetSlug, size) {
+function resolveImageUrl(assetSlug, size, manifest = readImageManifest()) {
+  const manifestUrl = manifest.get(`${assetSlug}:${size}`);
+  if (manifestUrl) {
+    return manifestUrl;
+  }
+
   const { folder, suffix } = supportedSizes[size];
   const relativePath = path.join(folder, `${assetSlug}${suffix}`);
   const absolutePath = path.join(publicFolder, relativePath);
@@ -47,6 +58,7 @@ function resolveImageUrl(assetSlug, size) {
 }
 
 function buildHeroCatalogue(source) {
+  const imageManifest = readImageManifest();
   const heroes = Object.values(source)
     .map((hero) => {
       const assetSlug = hero.name.replace(/^npc_dota_hero_/, '');
@@ -59,9 +71,9 @@ function buildHeroCatalogue(source) {
         primaryAttribute: normalizePrimaryAttribute(hero.primary_attr),
         assetSlug,
         isActive: true,
-        imageSmallUrl: resolveImageUrl(assetSlug, 'small'),
-        imageLargeUrl: resolveImageUrl(assetSlug, 'large'),
-        imageFullUrl: resolveImageUrl(assetSlug, 'full'),
+        imageSmallUrl: resolveImageUrl(assetSlug, 'small', imageManifest),
+        imageLargeUrl: resolveImageUrl(assetSlug, 'large', imageManifest),
+        imageFullUrl: resolveImageUrl(assetSlug, 'full', imageManifest),
       };
     })
     .sort((left, right) => left.dotaId - right.dotaId);
@@ -90,6 +102,16 @@ function computeDiagnostics(heroes) {
   const missingImageCount = heroes.length - matchedImageCount;
 
   const assetSlugs = new Set(heroes.map((hero) => hero.assetSlug));
+  const referencedAssetPaths = new Set(
+    heroes
+      .flatMap((hero) => [
+        hero.imageSmallUrl,
+        hero.imageLargeUrl,
+        hero.imageFullUrl,
+      ])
+      .filter(Boolean)
+      .map((url) => url.replace(/^\/dota2heroes\//, '').replaceAll('/', path.sep)),
+  );
   const orphanFiles = [];
 
   Object.values(supportedSizes).forEach(({ folder, suffix }) => {
@@ -99,13 +121,13 @@ function computeDiagnostics(heroes) {
     }
     const files = fs.readdirSync(folderPath);
     files.forEach((file) => {
-      if (!file.endsWith(suffix)) {
-        orphanFiles.push(file);
+      const relativePath = path.join(folder, file);
+      if (referencedAssetPaths.has(relativePath)) {
         return;
       }
       const slug = file.slice(0, -suffix.length);
-      if (!assetSlugs.has(slug)) {
-        orphanFiles.push(file);
+      if (!file.endsWith(suffix) || !assetSlugs.has(slug)) {
+        orphanFiles.push(relativePath);
       }
     });
   });
@@ -125,6 +147,82 @@ function readSourceFile() {
     throw new Error(`Cached source file not found: ${filePath}`);
   }
   return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+}
+
+function readImageManifest() {
+  const filePath = path.join(publicFolder, imageManifestFileName);
+  if (!fs.existsSync(filePath)) {
+    return new Map();
+  }
+
+  const rows = fs
+    .readFileSync(filePath, 'utf8')
+    .trim()
+    .split(/\r?\n/)
+    .slice(1)
+    .filter(Boolean)
+    .map(parseCsvRow);
+
+  const manifest = new Map();
+  rows.forEach((row) => {
+    const [slug, , format, width, height, manifestPath] = row;
+    if (!slug || !format || !manifestPath) {
+      return;
+    }
+    const supported = supportedSizes[format];
+    if (!supported) {
+      throw new Error(`Unsupported image manifest format: ${format}`);
+    }
+    const expected = supportedSizes[format];
+    if (
+      Number(width) !== Number(expected.folder.split('x')[0]) ||
+      Number(height) !== Number(expected.folder.split('x')[1])
+    ) {
+      throw new Error(
+        `Unexpected dimensions for ${slug} ${format}: ${width}x${height}`,
+      );
+    }
+
+    const normalizedPath = normalizeManifestPath(manifestPath);
+    const absolutePath = path.join(publicFolder, normalizedPath);
+    if (!fs.existsSync(absolutePath)) {
+      throw new Error(`Manifest image file does not exist: ${manifestPath}`);
+    }
+    manifest.set(
+      `${slug}:${format}`,
+      `/dota2heroes/${normalizedPath.replaceAll(path.sep, '/')}`,
+    );
+  });
+
+  return manifest;
+}
+
+function normalizeManifestPath(manifestPath) {
+  const parts = manifestPath.split(/[\\/]/);
+  const [folder, ...rest] = parts;
+  const normalizedFolder = manifestFolderAliases[folder] ?? folder;
+  return path.join(normalizedFolder, ...rest);
+}
+
+function parseCsvRow(row) {
+  const values = [];
+  let value = '';
+  let quoted = false;
+
+  for (const char of row) {
+    if (char === '"') {
+      quoted = !quoted;
+      continue;
+    }
+    if (char === ',' && !quoted) {
+      values.push(value);
+      value = '';
+      continue;
+    }
+    value += char;
+  }
+  values.push(value);
+  return values.map((item) => item.trim());
 }
 
 function writeGeneratedFiles(catalogue, diagnostics, provenance) {
@@ -157,8 +255,10 @@ module.exports = {
   sourceUrl,
   sourceName,
   supportedSizes,
+  imageManifestFileName,
   normalizePrimaryAttribute,
   resolveImageUrl,
+  readImageManifest,
   buildHeroCatalogue,
   computeDiagnostics,
   readSourceFile,

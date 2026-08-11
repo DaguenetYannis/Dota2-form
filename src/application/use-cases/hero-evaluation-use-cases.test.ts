@@ -60,6 +60,7 @@ describe('hero evaluation use cases', () => {
     const legacy: LegacyPlayerHeroEvaluation = {
       playerId: 'player-1',
       heroId: 'axe',
+      position: null,
       metricSchemaVersion: legacyHeroMetricSchemaVersion,
       metrics: {
         ...createEmptyLegacyHeroMetricMap(),
@@ -79,6 +80,7 @@ describe('hero evaluation use cases', () => {
       playerId: 'player-1',
       heroId: 'axe',
       metrics: completeMetrics,
+      position: 3,
     });
 
     expect(saved.metricSchemaVersion).toBe(2);
@@ -94,10 +96,11 @@ describe('hero evaluation use cases', () => {
       playerId: 'player-1',
       heroId: 'axe',
       metrics: { ...completeMetrics, mobility: 2 },
+      position: 3,
     });
     expect(await evaluations.listByPlayerId('player-1')).toHaveLength(2);
     expect(
-      (await new LoadHeroEvaluation(evaluations).execute('player-1', 'axe'))
+      (await new LoadHeroEvaluation(evaluations).execute('player-1', 'axe', 3))
         ?.metrics.mobility,
     ).toBe(2);
   });
@@ -120,6 +123,7 @@ describe('hero evaluation use cases', () => {
       {
         playerId: 'player-1',
         heroId: 'axe',
+        position: 3,
         metricSchemaVersion: 2,
         metrics: completeMetrics,
         createdAt: now(),
@@ -140,6 +144,7 @@ describe('hero evaluation use cases', () => {
         {
           playerId: 'player-1',
           heroId: 'axe',
+          position: 3,
           metricSchemaVersion: 2,
           metrics: createEmptyHeroMetricMap(),
           createdAt: now(),
@@ -160,6 +165,76 @@ describe('hero evaluation use cases', () => {
     expect(() =>
       assertValidMetrics({ ...empty, mobility: 6 } as never),
     ).toThrow();
+  });
+
+  it('stores distinct role-context evaluations for the same hero', async () => {
+    const playerHeroes = new InMemoryPlayerHeroRepository();
+    const evaluations = new InMemoryPlayerHeroEvaluationRepository();
+    await addAxe(playerHeroes);
+
+    await new SaveHeroEvaluation(playerHeroes, evaluations, now).execute({
+      playerId: 'player-1',
+      heroId: 'axe',
+      position: 2,
+      metrics: { ...completeMetrics, mobility: 5 },
+    });
+    await new SaveHeroEvaluation(playerHeroes, evaluations, now).execute({
+      playerId: 'player-1',
+      heroId: 'axe',
+      position: 3,
+      metrics: { ...completeMetrics, mobility: 1 },
+    });
+
+    expect(await evaluations.listByPlayerId('player-1', 2)).toHaveLength(2);
+    expect(
+      (await new LoadHeroEvaluation(evaluations).execute('player-1', 'axe', 2))
+        ?.metrics.mobility,
+    ).toBe(5);
+    expect(
+      (await new LoadHeroEvaluation(evaluations).execute('player-1', 'axe', 3))
+        ?.metrics.mobility,
+    ).toBe(1);
+  });
+
+  it('updates duplicate same-position and unknown-position identities', async () => {
+    const playerHeroes = new InMemoryPlayerHeroRepository();
+    const evaluations = new InMemoryPlayerHeroEvaluationRepository();
+    await addAxe(playerHeroes);
+
+    await new SaveHeroEvaluation(playerHeroes, evaluations, now).execute({
+      playerId: 'player-1',
+      heroId: 'axe',
+      position: 2,
+      metrics: { ...completeMetrics, mobility: 2 },
+    });
+    await new SaveHeroEvaluation(playerHeroes, evaluations, now).execute({
+      playerId: 'player-1',
+      heroId: 'axe',
+      position: 2,
+      metrics: { ...completeMetrics, mobility: 4 },
+    });
+    await new SaveHeroEvaluation(playerHeroes, evaluations, now).execute({
+      playerId: 'player-1',
+      heroId: 'axe',
+      position: null,
+      metrics: { ...completeMetrics, mobility: 1 },
+    });
+    await new SaveHeroEvaluation(playerHeroes, evaluations, now).execute({
+      playerId: 'player-1',
+      heroId: 'axe',
+      position: null,
+      metrics: { ...completeMetrics, mobility: 3 },
+    });
+
+    expect(await evaluations.listByPlayerId('player-1', 2)).toHaveLength(2);
+    expect(
+      (await new LoadHeroEvaluation(evaluations).execute('player-1', 'axe', 2))
+        ?.metrics.mobility,
+    ).toBe(4);
+    expect(
+      (await new LoadHeroEvaluation(evaluations).execute('player-1', 'axe', null))
+        ?.metrics.mobility,
+    ).toBe(3);
   });
 });
 

@@ -24,7 +24,7 @@ describe('PlayerSpace', () => {
     await userEvent.click(screen.getByRole('button', { name: /continuer/i }));
 
     expect(
-      await screen.findByRole('tab', { name: /profil joueur/i }),
+      await screen.findByRole('tab', { name: /questionnaire/i }),
     ).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /hero pool/i })).toBeInTheDocument();
     expect(
@@ -42,7 +42,7 @@ describe('PlayerSpace', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText(/schema/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/repository/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/questionnaire/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /questionnaire/i })).toBeInTheDocument();
   });
 
   it('lets the player add and copy their Steam ID from the header', async () => {

@@ -38,6 +38,15 @@ import {
   SaveHeroMatchup,
 } from '@/application/use-cases/hero-matchup-use-cases';
 import {
+  ListSavedPersonalPlaystyleClusters,
+  SavePersonalPlaystyleClusterName,
+} from '@/application/use-cases/personal-playstyle-use-cases';
+import {
+  ListPlaystyleCorrections,
+  RecordPlaystyleCorrection,
+  type RecordPlaystyleCorrectionInput,
+} from '@/application/use-cases/playstyle-correction-use-cases';
+import {
   UpdatePlayerProfile,
   type UpdatePlayerProfileInput,
 } from '@/application/use-cases/update-player-profile';
@@ -54,6 +63,8 @@ import type {
   PlayerHeroCategory,
 } from '@/domain/entities/hero-category';
 import type {
+  DotaPosition,
+  EvaluationPosition,
   HeroMetricMap,
   LegacyPlayerHeroEvaluation,
   PlayerHeroEvaluation,
@@ -64,6 +75,8 @@ import type {
   PlayerHeroMatchup,
 } from '@/domain/entities/player-hero-matchup';
 import type { PlayerPreferences } from '@/domain/entities/player-preferences';
+import type { PersonalPlaystyleCluster } from '@/domain/entities/personal-playstyle-cluster';
+import type { PlaystyleCorrection } from '@/domain/entities/playstyle-correction';
 import { DomainValidationError } from '@/domain/validation/validation-error';
 import { isoClock } from '@/application/services/clock';
 import { createId } from '@/application/services/id-generator';
@@ -80,6 +93,8 @@ interface AppDataSnapshot {
   playerHeroCategories: PlayerHeroCategory[];
   heroEvaluations: PlayerHeroEvaluation[];
   heroMatchups: PlayerHeroMatchup[];
+  personalPlaystyleClusters: PersonalPlaystyleCluster[];
+  playstyleCorrections: PlaystyleCorrection[];
   heroes: Hero[];
 }
 
@@ -91,6 +106,8 @@ interface AppStateValue {
   playerHeroCategories: PlayerHeroCategory[];
   heroEvaluations: PlayerHeroEvaluation[];
   heroMatchups: PlayerHeroMatchup[];
+  personalPlaystyleClusters: PersonalPlaystyleCluster[];
+  playstyleCorrections: PlaystyleCorrection[];
   heroes: typeof heroFixture;
   error: string | null;
   resolvePlayer(identifier: string): Promise<Player | undefined>;
@@ -115,12 +132,24 @@ interface AppStateValue {
     categoryId: string,
     heroIds: string[],
   ): Promise<boolean>;
-  loadHeroEvaluation(heroId: string): Promise<PlayerHeroEvaluationV2 | null>;
+  loadHeroEvaluation(
+    heroId: string,
+    position?: EvaluationPosition,
+  ): Promise<PlayerHeroEvaluationV2 | null>;
   loadLegacyHeroEvaluation(
     heroId: string,
+    position?: EvaluationPosition,
   ): Promise<LegacyPlayerHeroEvaluation | null>;
-  saveHeroEvaluation(heroId: string, metrics: HeroMetricMap): Promise<boolean>;
+  saveHeroEvaluation(
+    heroId: string,
+    metrics: HeroMetricMap,
+    position?: EvaluationPosition,
+  ): Promise<boolean>;
   listCompleteHeroEvaluations(): Promise<PlayerHeroEvaluationV2[]>;
+  listPlaystyleCorrections(): Promise<PlaystyleCorrection[]>;
+  recordPlaystyleCorrection(
+    input: Omit<RecordPlaystyleCorrectionInput, 'playerId'>,
+  ): Promise<boolean>;
   loadHeroMatchups(heroId: string): Promise<PlayerHeroMatchup[]>;
   saveHeroMatchup(
     heroId: string,
@@ -128,6 +157,11 @@ interface AppStateValue {
     score: HeroMatchupScore,
   ): Promise<boolean>;
   removeHeroMatchup(heroId: string, opponentHeroId: string): Promise<boolean>;
+  listSavedPersonalPlaystyleClusters(): Promise<PersonalPlaystyleCluster[]>;
+  savePersonalPlaystyleClusterName(
+    cluster: PersonalPlaystyleCluster,
+    name: string,
+  ): Promise<boolean>;
   snapshot(): Promise<AppDataSnapshot>;
 }
 
@@ -158,6 +192,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     PlayerHeroEvaluationV2[]
   >([]);
   const [heroMatchups, setHeroMatchups] = useState<PlayerHeroMatchup[]>([]);
+  const [personalPlaystyleClusters, setPersonalPlaystyleClusters] = useState<
+    PersonalPlaystyleCluster[]
+  >([]);
+  const [playstyleCorrections, setPlaystyleCorrections] = useState<
+    PlaystyleCorrection[]
+  >([]);
   const [error, setError] = useState<string | null>(null);
 
   const refreshHeroPool = useCallback(
@@ -210,6 +250,24 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [repositories.heroMatchups, repositories.playerHeroes],
   );
 
+  const refreshPersonalPlaystyleClusters = useCallback(
+    async (playerId: string) => {
+      setPersonalPlaystyleClusters(
+        await repositories.personalPlaystyleClusters.listByPlayerId(playerId),
+      );
+    },
+    [repositories.personalPlaystyleClusters],
+  );
+
+  const refreshPlaystyleCorrections = useCallback(
+    async (playerId: string) => {
+      setPlaystyleCorrections(
+        await repositories.playstyleCorrections.listByPlayerId(playerId),
+      );
+    },
+    [repositories.playstyleCorrections],
+  );
+
   const capture = useCallback(
     async <T,>(operation: () => Promise<T>): Promise<T | undefined> => {
       try {
@@ -241,6 +299,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       playerHeroCategories,
       heroEvaluations,
       heroMatchups,
+      personalPlaystyleClusters,
+      playstyleCorrections,
       heroes: heroFixture,
       error,
       async resolvePlayer(identifier) {
@@ -272,6 +332,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
             await refreshHeroCategories(existing.id);
             await refreshHeroEvaluations(existing.id);
             await refreshHeroMatchups(existing.id);
+            await refreshPersonalPlaystyleClusters(existing.id);
+            await refreshPlaystyleCorrections(existing.id);
             return existing;
           }
 
@@ -303,6 +365,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           await refreshHeroCategories(result.player.id);
           await refreshHeroEvaluations(result.player.id);
           await refreshHeroMatchups(result.player.id);
+          await refreshPersonalPlaystyleClusters(result.player.id);
+          await refreshPlaystyleCorrections(result.player.id);
           return result.player;
         });
       },
@@ -350,6 +414,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           await refreshHeroCategories(result.player.id);
           await refreshHeroEvaluations(result.player.id);
           await refreshHeroMatchups(result.player.id);
+          await refreshPersonalPlaystyleClusters(result.player.id);
+          await refreshPlaystyleCorrections(result.player.id);
           return true;
         });
         return Boolean(result);
@@ -521,7 +587,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         });
         return Boolean(result);
       },
-      async loadHeroEvaluation(heroId) {
+      async loadHeroEvaluation(heroId, position) {
         if (!currentPlayer) {
           return null;
         }
@@ -529,11 +595,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           new LoadHeroEvaluation(repositories.heroEvaluations).execute(
             currentPlayer.id,
             heroId,
+            position,
           ),
         );
         return result ?? null;
       },
-      async loadLegacyHeroEvaluation(heroId) {
+      async loadLegacyHeroEvaluation(heroId, position) {
         if (!currentPlayer) {
           return null;
         }
@@ -541,11 +608,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           new LoadLegacyHeroEvaluation(repositories.heroEvaluations).execute(
             currentPlayer.id,
             heroId,
+            position,
           ),
         );
         return result ?? null;
       },
-      async saveHeroEvaluation(heroId, metrics) {
+      async saveHeroEvaluation(heroId, metrics, position) {
         if (!currentPlayer) {
           return false;
         }
@@ -557,6 +625,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           ).execute({
             playerId: currentPlayer.id,
             heroId,
+            position,
             metrics,
           });
           await refreshHeroEvaluations(currentPlayer.id);
@@ -575,6 +644,36 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
             ).execute(currentPlayer.id),
           )) ?? []
         );
+      },
+      async listPlaystyleCorrections() {
+        if (!currentPlayer) {
+          return [];
+        }
+        return (
+          (await capture(async () =>
+            new ListPlaystyleCorrections(
+              repositories.playstyleCorrections,
+            ).execute(currentPlayer.id),
+          )) ?? []
+        );
+      },
+      async recordPlaystyleCorrection(input) {
+        if (!currentPlayer) {
+          return false;
+        }
+        const result = await capture(async () => {
+          await new RecordPlaystyleCorrection(
+            repositories.playstyleCorrections,
+            createId,
+            isoClock,
+          ).execute({
+            ...input,
+            playerId: currentPlayer.id,
+          });
+          await refreshPlaystyleCorrections(currentPlayer.id);
+          return true;
+        });
+        return Boolean(result);
       },
       async loadHeroMatchups(heroId) {
         if (!currentPlayer) {
@@ -623,6 +722,31 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         });
         return Boolean(result);
       },
+      async listSavedPersonalPlaystyleClusters() {
+        if (!currentPlayer) {
+          return [];
+        }
+        return (
+          (await capture(async () =>
+            new ListSavedPersonalPlaystyleClusters(
+              repositories.personalPlaystyleClusters,
+            ).execute(currentPlayer.id),
+          )) ?? []
+        );
+      },
+      async savePersonalPlaystyleClusterName(cluster, name) {
+        if (!currentPlayer) {
+          return false;
+        }
+        const result = await capture(async () => {
+          await new SavePersonalPlaystyleClusterName(
+            repositories.personalPlaystyleClusters,
+          ).execute(cluster, name);
+          await refreshPersonalPlaystyleClusters(currentPlayer.id);
+          return true;
+        });
+        return Boolean(result);
+      },
       async snapshot() {
         return {
           players: await repositories.players.list(),
@@ -632,6 +756,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           playerHeroCategories: await repositories.playerHeroCategories.list(),
           heroEvaluations: await repositories.heroEvaluations.list(),
           heroMatchups: await repositories.heroMatchups.list(),
+          personalPlaystyleClusters:
+            await repositories.personalPlaystyleClusters.list(),
+          playstyleCorrections: await repositories.playstyleCorrections.list(),
           heroes: await repositories.heroes.list(),
         };
       },
@@ -643,6 +770,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       error,
       heroEvaluations,
       heroMatchups,
+      personalPlaystyleClusters,
+      playstyleCorrections,
       heroCategories,
       heroPool,
       playerHeroCategories,
@@ -650,6 +779,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       refreshHeroEvaluations,
       refreshHeroPool,
       refreshHeroMatchups,
+      refreshPersonalPlaystyleClusters,
+      refreshPlaystyleCorrections,
       repositories,
     ],
   );

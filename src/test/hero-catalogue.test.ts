@@ -28,34 +28,26 @@ describe('Hero catalogue generation', () => {
     expect(mapping.get('vengefulspirit')).toBe('Vengeful Spirit');
   });
 
-  it('does not drop heroes without local images', () => {
-    const expectedMissing = [
-      'abyssal_underlord',
-      'monkey_king',
-      'dark_willow',
-      'pangolier',
-      'grimstroke',
-      'hoodwink',
-      'void_spirit',
-      'snapfire',
-      'mars',
-      'ringmaster',
-      'dawnbreaker',
-      'marci',
-      'primal_beast',
-      'muerta',
-      'kez',
-      'largo',
-    ];
-
+  it('wires every hero to local small, large, and full images', () => {
     const missingHeroes = heroes.filter(
       (hero) =>
         !hero.imageSmallUrl || !hero.imageLargeUrl || !hero.imageFullUrl,
     );
 
-    expect(missingHeroes).toHaveLength(16);
-    expect(missingHeroes.map((hero) => hero.id).sort()).toEqual(
-      expectedMissing.sort(),
+    expect(missingHeroes).toHaveLength(0);
+  });
+
+  it('uses manifest-backed image names for newly added heroes', () => {
+    const monkeyKing = heroes.find((hero) => hero.id === 'monkey_king');
+
+    expect(monkeyKing?.imageSmallUrl).toBe(
+      '/dota2heroes/59x33/monkey_king.png',
+    );
+    expect(monkeyKing?.imageLargeUrl).toBe(
+      '/dota2heroes/205x115/monkey_king.png',
+    );
+    expect(monkeyKing?.imageFullUrl).toBe(
+      '/dota2heroes/256x144/monkey_king.png',
     );
   });
 

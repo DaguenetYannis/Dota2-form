@@ -5,6 +5,7 @@ import {
   MultiChoiceCards,
   SingleChoiceCards,
 } from '@/components/form/choice-cards';
+import { CollapsiblePanel } from '@/components/collapsible-panel';
 import { QuestionCard } from '@/components/form/question-card';
 import { SegmentedScale } from '@/components/form/segmented-scale';
 import { SaveStatus, type SaveState } from '@/components/save-status';
@@ -207,10 +208,11 @@ export function ProfileForm() {
       </div>
 
       <form className="grid gap-5" onSubmit={handleSubmit}>
-        <SectionIntro
+        <CollapsiblePanel
           description="Définis d'abord les positions que tu veux réellement jouer."
           title="Tes rôles"
-        />
+          variant="group"
+        >
         <QuestionCard
           helperText="Choisis le rôle dans lequel tu te sens le plus utile et le plus naturel."
           id="mainRole"
@@ -239,11 +241,13 @@ export function ProfileForm() {
             onChange={setSecondaryRoles}
           />
         </QuestionCard>
+        </CollapsiblePanel>
 
-        <SectionIntro
+        <CollapsiblePanel
           description="Ces réponses décrivent ton rythme naturel et tes compromis en partie."
           title="Ton rythme de jeu"
-        />
+          variant="group"
+        >
         <QuestionCard
           helperText="Pense au farm, aux niveaux et aux objets dont ton héros a besoin avant de devenir pleinement efficace."
           id="farmPriority"
@@ -318,11 +322,13 @@ export function ProfileForm() {
             onChange={setShotCallingComfort}
           />
         </QuestionCard>
+        </CollapsiblePanel>
 
-        <SectionIntro
+        <CollapsiblePanel
           description="Précise où et comment tu préfères aborder les combats."
           title="Ton positionnement"
-        />
+          variant="group"
+        >
         <QuestionCard
           helperText="Tu peux sélectionner plusieurs réponses si ton positionnement varie selon le héros ou la situation."
           id="preferredFightPositions"
@@ -356,11 +362,13 @@ export function ProfileForm() {
             </div>
           </div>
         </QuestionCard>
+        </CollapsiblePanel>
 
-        <SectionIntro
+        <CollapsiblePanel
           description="Décris ce que tu aimes naturellement faire en partie."
           title="Ton style personnel"
-        />
+          variant="group"
+        >
         <QuestionCard
           helperText="Choisis les styles qui décrivent le plus naturellement tes actions en jeu."
           id="preferredIndividualPlaystyles"
@@ -374,11 +382,13 @@ export function ProfileForm() {
             onChange={setPreferredIndividualPlaystyles}
           />
         </QuestionCard>
+        </CollapsiblePanel>
 
-        <SectionIntro
+        <CollapsiblePanel
           description="Ces réponses aident à aligner les drafts et le plan collectif."
           title="Tes préférences collectives"
-        />
+          variant="group"
+        >
         <QuestionCard
           helperText="Ces réponses permettront d'aligner les drafts et la manière de jouer collectivement."
           id="preferredTeamPlaystyles"
@@ -392,6 +402,7 @@ export function ProfileForm() {
             onChange={setPreferredTeamPlaystyles}
           />
         </QuestionCard>
+        </CollapsiblePanel>
 
         {error ? (
           <p
@@ -410,22 +421,5 @@ export function ProfileForm() {
         </div>
       </form>
     </section>
-  );
-}
-
-function SectionIntro({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  return (
-    <div className="pt-2">
-      <h2 className="text-sm font-semibold uppercase tracking-[0.14em] text-[var(--accent-hover)]">
-        {title}
-      </h2>
-      <p className="mt-1 text-sm text-[var(--text-secondary)]">{description}</p>
-    </div>
   );
 }

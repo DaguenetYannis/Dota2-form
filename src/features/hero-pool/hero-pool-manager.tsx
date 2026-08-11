@@ -9,6 +9,7 @@ import {
   type CataloguePoolScope,
   type FilteredHeroCatalogueResult,
 } from '@/application/queries/filter-hero-catalogue';
+import { CollapsiblePanel } from '@/components/collapsible-panel';
 import { SaveStatus, type SaveState } from '@/components/save-status';
 import { HeroThumbnail } from '@/components/hero-thumbnail';
 import type { Hero } from '@/domain/entities/hero';
@@ -722,12 +723,16 @@ function CatalogueView({
         ) : null}
       </section>
 
-      {results.length === 0 ? (
-        <section className="rounded-lg border border-[var(--border)] bg-[var(--surface)] p-5 text-[var(--text-secondary)] shadow-[var(--shadow-panel)]">
-          Aucun heros ne correspond a ces filtres.
-        </section>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <CollapsiblePanel
+        description={formatCatalogueResultCount(results.length)}
+        title="Résultats du catalogue"
+      >
+        {results.length === 0 ? (
+          <p className="text-sm text-[var(--text-secondary)]">
+            Aucun heros ne correspond a ces filtres.
+          </p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {results.map((result) => {
             const { hero, playerHero } = result;
             const selected = playerHero !== null;
@@ -799,8 +804,9 @@ function CatalogueView({
               </article>
             );
           })}
-        </div>
-      )}
+          </div>
+        )}
+      </CollapsiblePanel>
     </div>
   );
 }
@@ -992,18 +998,11 @@ function ComfortView({
           (playerHero) => heroesById.get(playerHero.heroId),
         );
         return (
-          <section
+          <CollapsiblePanel
             key={tierId}
-            className="grid gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-panel)]"
+            description={poolTierDescriptions[tierId]}
+            title={poolTierLabels[tierId]}
           >
-            <div>
-              <h2 className="text-lg font-semibold text-[var(--text-primary)]">
-                {poolTierLabels[tierId]}
-              </h2>
-              <p className="text-sm text-[var(--text-secondary)]">
-                {poolTierDescriptions[tierId]}
-              </p>
-            </div>
             {tierHeroes.length === 0 ? (
               <p className="text-sm text-[var(--text-secondary)]">
                 Aucun héros dans ce niveau.
@@ -1028,7 +1027,7 @@ function ComfortView({
                 ))}
               </div>
             )}
-          </section>
+          </CollapsiblePanel>
         );
       })}
     </div>
@@ -1145,6 +1144,12 @@ function CategoriesView({
         </button>
       </div>
 
+      <CollapsiblePanel
+        description={`${heroCategories.length} catégorie${
+          heroCategories.length > 1 ? 's' : ''
+        }`}
+        title="Catégories existantes"
+      >
       {heroCategories.length === 0 ? (
         <p className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-4 text-[var(--text-secondary)] shadow-[var(--shadow-panel)]">
           Aucune catégorie pour le moment.
@@ -1235,6 +1240,7 @@ function CategoriesView({
           })}
         </div>
       )}
+      </CollapsiblePanel>
     </div>
   );
 }

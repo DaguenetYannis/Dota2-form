@@ -3,10 +3,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { HeroPoolManager } from '@/features/hero-pool/hero-pool-manager';
 import { ProfileForm } from '@/features/player-profile/profile-form';
+import { PlaystyleProfile } from '@/features/playstyle-profile/playstyle-profile';
 import { PseudoEntry } from './pseudo-entry';
 import { useAppState } from '@/lib/app-state';
 
-type PlayerTab = 'profile' | 'heroPool';
+type PlayerTab = 'profile' | 'heroPool' | 'playstyleProfile';
 
 export function PlayerSpace() {
   const { currentPlayer, updateSteamId, updateTeamId, error } = useAppState();
@@ -16,6 +17,9 @@ export function PlayerSpace() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('tab') === 'heroPool') {
       setActiveTab('heroPool');
+    }
+    if (params.get('tab') === 'playstyleProfile') {
+      setActiveTab('playstyleProfile');
     }
   }, []);
 
@@ -66,7 +70,7 @@ export function PlayerSpace() {
             tabIndex={activeTab === 'profile' ? 0 : -1}
             type="button"
           >
-            Profil joueur
+            Questionnaire
           </button>
           <button
             aria-controls="hero-pool-panel"
@@ -84,19 +88,51 @@ export function PlayerSpace() {
           >
             Hero pool
           </button>
+          <button
+            aria-controls="playstyle-profile-panel"
+            aria-selected={activeTab === 'playstyleProfile'}
+            className={`min-h-10 rounded px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'playstyleProfile'
+                ? 'bg-[var(--accent)] text-white'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+            }`}
+            id="playstyle-profile-tab"
+            onClick={() => setActiveTab('playstyleProfile')}
+            role="tab"
+            tabIndex={activeTab === 'playstyleProfile' ? 0 : -1}
+            type="button"
+          >
+            Playstyle Profile
+          </button>
         </div>
       </header>
       <div
-        aria-labelledby={
-          activeTab === 'profile' ? 'profile-tab' : 'hero-pool-tab'
-        }
-        id={activeTab === 'profile' ? 'profile-panel' : 'hero-pool-panel'}
+        aria-labelledby={getTabId(activeTab)}
+        id={getPanelId(activeTab)}
         role="tabpanel"
       >
-        {activeTab === 'profile' ? <ProfileForm /> : <HeroPoolManager />}
+        {activeTab === 'profile' ? <ProfileForm /> : null}
+        {activeTab === 'heroPool' ? <HeroPoolManager /> : null}
+        {activeTab === 'playstyleProfile' ? <PlaystyleProfile /> : null}
       </div>
     </section>
   );
+}
+
+function getTabId(tab: PlayerTab): string {
+  return {
+    profile: 'profile-tab',
+    heroPool: 'hero-pool-tab',
+    playstyleProfile: 'playstyle-profile-tab',
+  }[tab];
+}
+
+function getPanelId(tab: PlayerTab): string {
+  return {
+    profile: 'profile-panel',
+    heroPool: 'hero-pool-panel',
+    playstyleProfile: 'playstyle-profile-panel',
+  }[tab];
 }
 
 function PlayerIdentityBadge({

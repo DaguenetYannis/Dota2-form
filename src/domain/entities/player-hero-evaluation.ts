@@ -29,6 +29,8 @@ export type HeroMetricV2Id = (typeof heroMetricIds)[number];
 export type HeroMetricId = HeroMetricV2Id;
 export type HeroMetricScore = 0 | 1 | 2 | 3 | 4 | 5;
 export type HeroMetricValue = HeroMetricScore | null;
+export type DotaPosition = 1 | 2 | 3 | 4 | 5;
+export type EvaluationPosition = DotaPosition | null;
 
 export type LegacyHeroMetricMap = Record<LegacyHeroMetricId, HeroMetricValue>;
 export type HeroMetricV2Map = Record<HeroMetricV2Id, HeroMetricValue>;
@@ -37,6 +39,7 @@ export type HeroMetricMap = HeroMetricV2Map;
 interface PlayerHeroEvaluationBase {
   playerId: string;
   heroId: string;
+  position: EvaluationPosition;
   createdAt: string;
   updatedAt: string;
 }
@@ -79,6 +82,14 @@ export function createEmptyLegacyHeroMetricMap(): LegacyHeroMetricMap {
     map_objective_pressure: null,
     resource_dependency: null,
   };
+}
+
+export function defaultEvaluationPosition(): EvaluationPosition {
+  return null;
+}
+
+export function isDotaPosition(value: unknown): value is DotaPosition {
+  return value === 1 || value === 2 || value === 3 || value === 4 || value === 5;
 }
 
 export function isCurrentHeroEvaluation(

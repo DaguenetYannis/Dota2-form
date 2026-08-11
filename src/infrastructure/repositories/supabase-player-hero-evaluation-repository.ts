@@ -4,6 +4,9 @@ import {
   heroMetricSchemaVersion,
   legacyHeroMetricIds,
   legacyHeroMetricSchemaVersion,
+  defaultEvaluationPosition,
+  isDotaPosition,
+  type EvaluationPosition,
   type HeroMetricMap,
   type HeroMetricScore,
   type HeroMetricValue,
@@ -21,14 +24,21 @@ export class SupabasePlayerHeroEvaluationRepository implements PlayerHeroEvaluat
     playerId: string,
     heroId: string,
     metricSchemaVersion: PlayerHeroEvaluation['metricSchemaVersion'],
+    position: EvaluationPosition = defaultEvaluationPosition(),
   ): Promise<PlayerHeroEvaluation | null> {
-    const { data, error } = await this.client
+    let query = this.client
       .from('player_hero_evaluations')
       .select()
       .eq('player_id', playerId)
       .eq('hero_id', heroId)
-      .eq('metric_schema_version', metricSchemaVersion)
-      .maybeSingle();
+      .eq('metric_schema_version', metricSchemaVersion);
+
+    query =
+      position === null
+        ? query.is('position', null)
+        : query.eq('position', position);
+
+    const { data, error } = await query.maybeSingle();
     if (error) {
       throw new SupabaseRepositoryError(
         'PlayerHeroEvaluationRepository',
@@ -39,23 +49,63 @@ export class SupabasePlayerHeroEvaluationRepository implements PlayerHeroEvaluat
     return data ? toPlayerHeroEvaluation(data) : null;
   }
 
+  async findByPlayerHeroPositionAndVersion(
+    playerId: string,
+    heroId: string,
+    position: EvaluationPosition,
+    metricSchemaVersion: PlayerHeroEvaluation['metricSchemaVersion'],
+  ): Promise<PlayerHeroEvaluation | null> {
+    return this.findByPlayerHeroAndVersion(
+      playerId,
+      heroId,
+      metricSchemaVersion,
+      position,
+    );
+  }
+
   async findByPlayerAndHero(
     playerId: string,
     heroId: string,
+    position: EvaluationPosition = defaultEvaluationPosition(),
   ): Promise<PlayerHeroEvaluation | null> {
     return this.findByPlayerHeroAndVersion(
       playerId,
       heroId,
       heroMetricSchemaVersion,
+      position,
     );
   }
 
   async save(evaluation: PlayerHeroEvaluation): Promise<PlayerHeroEvaluation> {
+    const row = toPlayerHeroEvaluationRow(evaluation);
+    let updateQuery = this.client
+      .from('player_hero_evaluations')
+      .update(row)
+      .eq('player_id', evaluation.playerId)
+      .eq('hero_id', evaluation.heroId)
+      .eq('metric_schema_version', evaluation.metricSchemaVersion);
+
+    updateQuery =
+      evaluation.position === null
+        ? updateQuery.is('position', null)
+        : updateQuery.eq('position', evaluation.position);
+
+    const { data: updated, error: updateError } = await updateQuery.select();
+    if (updateError) {
+      throw new SupabaseRepositoryError(
+        'PlayerHeroEvaluationRepository',
+        'save',
+        updateError,
+      );
+    }
+
+    if (updated.length > 0) {
+      return toPlayerHeroEvaluation(updated[0]);
+    }
+
     const { data, error } = await this.client
       .from('player_hero_evaluations')
-      .upsert(toPlayerHeroEvaluationRow(evaluation), {
-        onConflict: 'player_id,hero_id,metric_schema_version',
-      })
+      .insert(row)
       .select()
       .single();
     if (error) {
@@ -133,6 +183,7 @@ export function toPlayerHeroEvaluation(
     return {
       playerId: row.player_id,
       heroId: row.hero_id,
+      position: toEvaluationPosition(row.position),
       metricSchemaVersion: heroMetricSchemaVersion,
       metrics: toHeroMetricMap(row.metrics),
       createdAt: row.created_at,
@@ -144,6 +195,7 @@ export function toPlayerHeroEvaluation(
     return {
       playerId: row.player_id,
       heroId: row.hero_id,
+      position: toEvaluationPosition(row.position),
       metricSchemaVersion: legacyHeroMetricSchemaVersion,
       metrics: toLegacyHeroMetricMap(row.metrics),
       createdAt: row.created_at,
@@ -160,11 +212,19 @@ export function toPlayerHeroEvaluationRow(
   return {
     player_id: evaluation.playerId,
     hero_id: evaluation.heroId,
+    position: evaluation.position,
     metric_schema_version: evaluation.metricSchemaVersion,
     metrics: evaluation.metrics as unknown as Json,
     created_at: evaluation.createdAt,
     updated_at: evaluation.updatedAt,
   };
+}
+
+function toEvaluationPosition(value: unknown): EvaluationPosition {
+  if (value === null) {
+    return null;
+  }
+  return isDotaPosition(value) ? value : defaultEvaluationPosition();
 }
 
 function toHeroMetricMap(value: Json): HeroMetricMap {

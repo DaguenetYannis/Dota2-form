@@ -21,6 +21,7 @@ import {
   toPlayerHeroEvaluation,
   toPlayerHeroEvaluationRow,
 } from './supabase-player-hero-evaluation-repository';
+import type { Database } from '@/infrastructure/supabase/database.types';
 
 describe('Supabase database mappings', () => {
   it('preserves player display and normalized pseudos separately', () => {
@@ -153,6 +154,7 @@ describe('Supabase database mappings', () => {
     const evaluation = {
       playerId: 'player-1',
       heroId: 'axe',
+      position: 3,
       metricSchemaVersion: 2,
       metrics: {
         mobility: 5,
@@ -169,12 +171,19 @@ describe('Supabase database mappings', () => {
       updatedAt: '2026-07-17T10:10:00.000Z',
     } as const;
 
+    expect(toPlayerHeroEvaluation(asEvaluationRow(evaluation))).toEqual(evaluation);
+    expect(toPlayerHeroEvaluationRow(evaluation).position).toBe(3);
+
+    const legacyUnknownPosition = {
+      ...evaluation,
+      position: null,
+    };
     expect(
-      toPlayerHeroEvaluation(toPlayerHeroEvaluationRow(evaluation)),
-    ).toEqual(evaluation);
+      toPlayerHeroEvaluation(asEvaluationRow(legacyUnknownPosition)),
+    ).toEqual(legacyUnknownPosition);
 
     const legacy = toPlayerHeroEvaluation({
-      ...toPlayerHeroEvaluationRow(evaluation),
+      ...asEvaluationRow(evaluation),
       metric_schema_version: 1,
       metrics: {
         initiation: 5,
@@ -191,21 +200,36 @@ describe('Supabase database mappings', () => {
 
     expect(() =>
       toPlayerHeroEvaluation({
-        ...toPlayerHeroEvaluationRow(evaluation),
+        ...asEvaluationRow(evaluation),
         metrics: { ...evaluation.metrics, pickoff: 2 },
       }),
     ).toThrow('Invalid hero metric keys');
     expect(() =>
       toPlayerHeroEvaluation({
-        ...toPlayerHeroEvaluationRow(evaluation),
+        ...asEvaluationRow(evaluation),
         metrics: { ...evaluation.metrics, mobility: 0 },
       }),
     ).not.toThrow();
     expect(() =>
       toPlayerHeroEvaluation({
-        ...toPlayerHeroEvaluationRow(evaluation),
+        ...asEvaluationRow(evaluation),
         metrics: { ...evaluation.metrics, mobility: 6 },
       }),
     ).toThrow('Invalid hero metric score');
   });
 });
+
+function asEvaluationRow(
+  evaluation: Parameters<typeof toPlayerHeroEvaluationRow>[0],
+): Database['public']['Tables']['player_hero_evaluations']['Row'] {
+  const row = toPlayerHeroEvaluationRow(evaluation);
+  return {
+    player_id: row.player_id,
+    hero_id: row.hero_id,
+    position: row.position ?? null,
+    metric_schema_version: row.metric_schema_version,
+    metrics: row.metrics,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
