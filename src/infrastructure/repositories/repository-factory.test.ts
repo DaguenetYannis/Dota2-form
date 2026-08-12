@@ -5,6 +5,7 @@ import {
   RepositoryConfigurationError,
 } from './repository-factory';
 import { SupabaseHeroRepository } from './supabase-hero-repository';
+import { SupabasePersonalPlaystyleClusterRepository } from './supabase-personal-playstyle-cluster-repository';
 
 describe('repository factory', () => {
   it('selects in-memory repositories in test mode even when Supabase is configured', () => {
@@ -50,6 +51,9 @@ describe('repository factory', () => {
     });
 
     expect(repositories.heroes).toBeInstanceOf(SupabaseHeroRepository);
+    expect(repositories.personalPlaystyleClusters).toBeInstanceOf(
+      SupabasePersonalPlaystyleClusterRepository,
+    );
   });
 
   it('fails clearly when Supabase mode is configured without Supabase variables', () => {

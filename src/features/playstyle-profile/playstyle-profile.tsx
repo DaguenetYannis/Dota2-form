@@ -478,32 +478,31 @@ export function PlaystyleProfile() {
             selectedNodeId={selectedCollectiveNodeId}
             onSelectNode={setSelectedCollectiveNodeId}
           />
-          <CollapsiblePanel title="Collective observations" headingLevel={3}>
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <div className="flex flex-wrap gap-4 text-sm font-semibold text-[var(--text-primary)]">
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    checked={includeComputedCollective}
-                    type="checkbox"
-                    onChange={(event) =>
-                      setIncludeComputedCollective(event.target.checked)
-                    }
-                  />
-                  Computed
-                </label>
-                <label className="inline-flex items-center gap-2">
-                  <input
-                    checked={includeHumanCollective}
-                    type="checkbox"
-                    onChange={(event) =>
-                      setIncludeHumanCollective(event.target.checked)
-                    }
-                  />
-                  Human
-                </label>
-              </div>
-            </div>
-          </CollapsiblePanel>
+          <div className="flex flex-wrap items-center justify-end gap-4 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
+            <span className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">
+              Collective inputs
+            </span>
+            <label className="inline-flex items-center gap-2">
+              <input
+                checked={includeComputedCollective}
+                type="checkbox"
+                onChange={(event) =>
+                  setIncludeComputedCollective(event.target.checked)
+                }
+              />
+              Computed
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input
+                checked={includeHumanCollective}
+                type="checkbox"
+                onChange={(event) =>
+                  setIncludeHumanCollective(event.target.checked)
+                }
+              />
+              Human
+            </label>
+          </div>
           <CollapsiblePanel title="Manual playstyle editing" headingLevel={3}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">

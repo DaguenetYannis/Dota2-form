@@ -19,4 +19,37 @@ describe('Supabase migrations', () => {
     expect(sql).toContain("'^position_([1-5])$'");
     expect(sql).toContain("'^position_[1-5]$'");
   });
+
+  it('creates persisted personal playstyle clusters for saved names', () => {
+    const sql = readFileSync(
+      join(
+        process.cwd(),
+        'supabase/migrations/20260812113000_personal_playstyle_clusters.sql',
+      ),
+      'utf8',
+    );
+
+    expect(sql).toContain(
+      'create table if not exists public.personal_playstyle_clusters',
+    );
+    expect(sql).toContain('id text primary key');
+    expect(sql).toContain(
+      'player_id text not null references public.players(id) on delete cascade',
+    );
+    expect(sql).toContain('hero_ids text[] not null');
+    expect(sql).toContain('centroid jsonb not null');
+    expect(sql).toContain("jsonb_typeof(centroid) = 'object'");
+    expect(sql).toContain(
+      "membership_source is null or membership_source in ('computed', 'manual')",
+    );
+    expect(sql).toContain(
+      "provenance is null or provenance in ('computed', 'manual', 'manual-edited')",
+    );
+    expect(sql).toContain(
+      'alter table public.personal_playstyle_clusters enable row level security',
+    );
+    expect(sql).toContain(
+      'temporary_private_mvp_anon_crud_personal_playstyle_clusters',
+    );
+  });
 });

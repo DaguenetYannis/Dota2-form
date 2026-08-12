@@ -25,6 +25,7 @@ import { SupabasePlayerHeroMatchupRepository } from './supabase-player-hero-matc
 import { SupabasePlayerPreferencesRepository } from './supabase-player-preferences-repository';
 import { SupabasePlayerQuestionnaireRepository } from './supabase-player-questionnaire-repository';
 import { SupabasePlayerRepository } from './supabase-player-repository';
+import { SupabasePersonalPlaystyleClusterRepository } from './supabase-personal-playstyle-cluster-repository';
 
 export type RepositoryMode = 'auto' | 'memory' | 'supabase';
 
@@ -70,7 +71,9 @@ export function createSupabaseRepositories(
     playerHeroes: new SupabasePlayerHeroRepository(client),
     heroEvaluations: new SupabasePlayerHeroEvaluationRepository(client),
     heroMatchups: new SupabasePlayerHeroMatchupRepository(client),
-    personalPlaystyleClusters: new InMemoryPersonalPlaystyleClusterRepository(),
+    personalPlaystyleClusters: new SupabasePersonalPlaystyleClusterRepository(
+      client,
+    ),
     playstyleCorrections: new InMemoryPlaystyleCorrectionRepository(),
     heroCategories: new SupabaseHeroCategoryRepository(client),
     playerHeroCategories: new SupabasePlayerHeroCategoryRepository(client),

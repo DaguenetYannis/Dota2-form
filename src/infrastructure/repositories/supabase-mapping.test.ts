@@ -3,6 +3,7 @@ import type { PlayerHero } from '@/domain/entities/player-hero';
 import type { PlayerPreferences } from '@/domain/entities/player-preferences';
 import type { PlayerQuestionnaire } from '@/domain/entities/questionnaire';
 import type { Player } from '@/domain/entities/player';
+import type { PersonalPlaystyleCluster } from '@/domain/entities/personal-playstyle-cluster';
 import { SupabaseMappingError } from './supabase-mapping-validation';
 import { toPlayer, toPlayerRow } from './supabase-player-repository';
 import {
@@ -21,6 +22,10 @@ import {
   toPlayerHeroEvaluation,
   toPlayerHeroEvaluationRow,
 } from './supabase-player-hero-evaluation-repository';
+import {
+  toPersonalPlaystyleCluster,
+  toPersonalPlaystyleClusterRow,
+} from './supabase-personal-playstyle-cluster-repository';
 import type { Database } from '@/infrastructure/supabase/database.types';
 
 describe('Supabase database mappings', () => {
@@ -217,6 +222,51 @@ describe('Supabase database mappings', () => {
       }),
     ).toThrow('Invalid hero metric score');
   });
+
+  it('preserves saved personal playstyle clusters and rejects malformed centroids', () => {
+    const cluster: PersonalPlaystyleCluster = {
+      id: 'personal-player-1-axe-dazzle',
+      playerId: 'player-1',
+      heroIds: ['axe', 'dazzle'],
+      centroid: {
+        mobility: 3,
+        hero_damage: 4,
+        farm_dependency: 2,
+        building_damage: 1,
+        enabler: 5,
+        save: 4,
+        control: 3,
+        teamfight: 5,
+        initiation: 2,
+      },
+      name: 'Fight Saver',
+      membershipSource: 'manual',
+      provenance: 'manual-edited',
+      sourceComputedClusterId: 'computed-1',
+      sourceConfigurationId: 'computed-player-1-2',
+      createdAt: '2026-08-12T09:00:00.000Z',
+      updatedAt: '2026-08-12T09:05:00.000Z',
+    };
+
+    const row = toPersonalPlaystyleClusterRow(cluster);
+    expect(toPersonalPlaystyleCluster(asPersonalPlaystyleClusterRow(row))).toEqual(
+      cluster,
+    );
+
+    const renamed = toPersonalPlaystyleClusterRow({
+      ...cluster,
+      name: 'New Label',
+    });
+    expect(renamed.centroid).toEqual(row.centroid);
+    expect(renamed.hero_ids).toEqual(row.hero_ids);
+
+    expect(() =>
+      toPersonalPlaystyleCluster({
+        ...asPersonalPlaystyleClusterRow(row),
+        centroid: { ...cluster.centroid, save: undefined },
+      }),
+    ).toThrow('Invalid personal playstyle centroid metrics');
+  });
 });
 
 function asEvaluationRow(
@@ -231,5 +281,23 @@ function asEvaluationRow(
     metrics: row.metrics,
     created_at: row.created_at,
     updated_at: row.updated_at,
+  };
+}
+
+function asPersonalPlaystyleClusterRow(
+  row: ReturnType<typeof toPersonalPlaystyleClusterRow>,
+): Database['public']['Tables']['personal_playstyle_clusters']['Row'] {
+  return {
+    id: row.id,
+    player_id: row.player_id,
+    hero_ids: row.hero_ids,
+    centroid: row.centroid,
+    name: row.name ?? null,
+    membership_source: row.membership_source ?? null,
+    provenance: row.provenance ?? null,
+    source_computed_cluster_id: row.source_computed_cluster_id ?? null,
+    source_configuration_id: row.source_configuration_id ?? null,
+    created_at: row.created_at ?? '2026-08-12T09:00:00.000Z',
+    updated_at: row.updated_at ?? '2026-08-12T09:05:00.000Z',
   };
 }
