@@ -208,6 +208,7 @@ function cluster(
   return {
     id,
     label,
+    heroIds: [`${label.toLowerCase()}-hero`],
     heroNames: [`${label} Hero`],
     centroid,
   };
