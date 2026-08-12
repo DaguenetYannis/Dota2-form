@@ -739,9 +739,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           return false;
         }
         const result = await capture(async () => {
-          await new SavePersonalPlaystyleClusterName(
+          const saved = await new SavePersonalPlaystyleClusterName(
             repositories.personalPlaystyleClusters,
           ).execute(cluster, name);
+          setPersonalPlaystyleClusters((items) => [
+            ...items.filter((item) => item.id !== saved.id),
+            saved,
+          ]);
           await refreshPersonalPlaystyleClusters(currentPlayer.id);
           return true;
         });

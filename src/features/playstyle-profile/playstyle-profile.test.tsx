@@ -160,6 +160,19 @@ describe('PlaystyleProfile', () => {
     await user.click(within(firstCard).getByRole('button', { name: /^save$/i }));
 
     expect(await within(firstCard).findByText(/enregistr/i)).toBeInTheDocument();
+    expect(
+      within(firstCard).getByRole('heading', { name: 'My Fight Button' }),
+    ).toBeInTheDocument();
+    expect(
+      within(personalLandscapeSection as HTMLElement).getByRole('button', {
+        name: /select my fight button/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      within(collectiveLandscapeSection as HTMLElement).getByRole('button', {
+        name: /select my fight button/i,
+      }),
+    ).toBeInTheDocument();
   });
 
   it('supports draft hero membership edits and saves them as manual overrides', async () => {

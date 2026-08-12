@@ -68,6 +68,9 @@ export function PlaystyleProfile() {
     savePersonalPlaystyleClusterName,
   } = useAppState();
   const [draftNames, setDraftNames] = useState<Record<string, string>>({});
+  const [savedNameOverrides, setSavedNameOverrides] = useState<
+    Record<string, string | null>
+  >({});
   const [savedClusterId, setSavedClusterId] = useState<string | null>(null);
   const [selectedClusterId, setSelectedClusterId] = useState<string | null>(
     null,
@@ -178,7 +181,14 @@ export function PlaystyleProfile() {
         : computedClusters,
     [activeManualSavedClusters, computedClusters],
   );
-  const clusters = draftClusters ?? baseClusters;
+  const clusters = useMemo(
+    () =>
+      applySavedNameOverrides(
+        draftClusters ?? baseClusters,
+        savedNameOverrides,
+      ),
+    [baseClusters, draftClusters, savedNameOverrides],
+  );
   const landscapeClusters = useMemo(
     () => toLandscapeClusters(clusters, heroes),
     [clusters, heroes],
@@ -261,11 +271,24 @@ export function PlaystyleProfile() {
   }, [collectiveLandscape.nodes, selectedCollectiveNodeId]);
 
   async function handleSave(cluster: PersonalPlaystyleCluster) {
+    const name = draftNames[cluster.id] ?? cluster.name ?? '';
     const saved = await savePersonalPlaystyleClusterName(
       cluster,
-      draftNames[cluster.id] ?? cluster.name ?? '',
+      name,
     );
     if (saved) {
+      const savedName = name.trim() || null;
+      setSavedNameOverrides((current) => ({
+        ...current,
+        [cluster.id]: savedName,
+      }));
+      setDraftClusters((current) =>
+        current
+          ? current.map((item) =>
+              item.id === cluster.id ? { ...item, name: savedName } : item,
+            )
+          : current,
+      );
       setSavedClusterId(cluster.id);
     }
   }
@@ -827,6 +850,17 @@ function toLandscapeClusters(
     ),
     centroid: cluster.centroid,
   }));
+}
+
+function applySavedNameOverrides(
+  clusters: PersonalPlaystyleCluster[],
+  savedNames: Record<string, string | null>,
+): PersonalPlaystyleCluster[] {
+  return clusters.map((cluster) =>
+    Object.prototype.hasOwnProperty.call(savedNames, cluster.id)
+      ? { ...cluster, name: savedNames[cluster.id] }
+      : cluster,
+  );
 }
 
 function provenanceLabel(cluster: PersonalPlaystyleCluster): string {
