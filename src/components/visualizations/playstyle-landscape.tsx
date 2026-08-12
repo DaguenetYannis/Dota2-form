@@ -1,6 +1,7 @@
 import type { CompleteHeroMetricMap } from '@/domain/entities/personal-playstyle-cluster';
 import type { HeroMetricId } from '@/domain/entities/player-hero-evaluation';
 import { heroMetricIds } from '@/domain/entities/player-hero-evaluation';
+import type { InspectionPathApi } from '@/components/inspection-path';
 import type {
   CollectiveLandscapeEdge,
   CollectiveLandscapeNode,
@@ -10,6 +11,7 @@ import { neighborhoodNodeIds } from '@/application/services/playstyle-landscape-
 export interface PlaystyleLandscapeCluster {
   id: string;
   label: string;
+  heroIds: string[];
   heroNames: string[];
   centroid: CompleteHeroMetricMap;
 }
@@ -42,18 +44,46 @@ const collectiveViewBoxSize = 520;
 const regionRadius = 15;
 const personalRadius = 9;
 
+export type PlaystyleLandscapeInspection =
+  | {
+      id: string;
+      type: 'personal-node';
+      clusterId: string;
+    }
+  | {
+      id: string;
+      type: 'personal-edge';
+      edgeId: string;
+      sourceId: string;
+      targetId: string;
+    }
+  | {
+      id: string;
+      type: 'collective-node';
+      nodeId: string;
+    }
+  | {
+      id: string;
+      type: 'collective-edge';
+      edgeId: string;
+      sourceId: string;
+      targetId: string;
+    };
+
 export function PlaystyleLandscape({
   clusters,
   collapsed = false,
   onToggleCollapsed,
   selectedClusterId,
   onSelectCluster,
+  inspection,
 }: {
   clusters: PlaystyleLandscapeCluster[];
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
   selectedClusterId: string | null;
   onSelectCluster: (clusterId: string) => void;
+  inspection?: InspectionPathApi<PlaystyleLandscapeInspection>;
 }) {
   const layout = buildPlaystyleLandscapeLayout(clusters);
 
@@ -101,15 +131,37 @@ export function PlaystyleLandscape({
             return null;
           }
           return (
-            <line
+            <g
               key={edge.id}
-              stroke="rgba(216,180,90,0.45)"
-              strokeWidth={1 + edge.strength * 4}
-              x1={source.x}
-              x2={target.x}
-              y1={source.y}
-              y2={target.y}
-            />
+              aria-label={`Inspect connection ${source.label} to ${target.label}`}
+              role="button"
+              tabIndex={0}
+              {...inspection?.triggerProps(0, {
+                id: `personal-edge-${edge.id}`,
+                type: 'personal-edge',
+                edgeId: edge.id,
+                sourceId: edge.sourceId,
+                targetId: edge.targetId,
+              })}
+            >
+              <line
+                stroke="transparent"
+                strokeWidth="14"
+                x1={source.x}
+                x2={target.x}
+                y1={source.y}
+                y2={target.y}
+              />
+              <line
+                pointerEvents="none"
+                stroke="rgba(216,180,90,0.45)"
+                strokeWidth={1 + edge.strength * 4}
+                x1={source.x}
+                x2={target.x}
+                y1={source.y}
+                y2={target.y}
+              />
+            </g>
           );
         })}
         {layout.nodes.map((node) => {
@@ -121,6 +173,11 @@ export function PlaystyleLandscape({
                 aria-pressed={selected}
                 role="button"
                 tabIndex={0}
+                {...inspection?.triggerProps(0, {
+                  id: `personal-node-${node.id}`,
+                  type: 'personal-node',
+                  clusterId: node.id,
+                })}
                 onClick={() => onSelectCluster(node.id)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {
@@ -170,6 +227,7 @@ export function CollectivePlaystyleLandscape({
   onToggleCollapsed,
   selectedNodeId,
   onSelectNode,
+  inspection,
 }: {
   nodes: CollectiveLandscapeNode[];
   edges: CollectiveLandscapeEdge[];
@@ -177,6 +235,7 @@ export function CollectivePlaystyleLandscape({
   onToggleCollapsed?: () => void;
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
+  inspection?: InspectionPathApi<PlaystyleLandscapeInspection>;
 }) {
   const neighborhood = neighborhoodNodeIds({ nodes, edges }, selectedNodeId);
   const hasSelection = Boolean(selectedNodeId);
@@ -248,16 +307,40 @@ export function CollectivePlaystyleLandscape({
             !hasSelection ||
             (neighborhood.has(source.id) && neighborhood.has(target.id));
           return (
-            <line
+            <g
               key={edge.id}
+              aria-label={`Inspect connection ${source.label ?? source.id} to ${
+                target.label ?? target.id
+              }`}
               opacity={emphasized ? 1 : 0.16}
-              stroke="rgba(185,192,201,0.45)"
-              strokeWidth={1 + edge.similarity * 3.5}
-              x1={source.x}
-              x2={target.x}
-              y1={source.y}
-              y2={target.y}
-            />
+              role="button"
+              tabIndex={0}
+              {...inspection?.triggerProps(0, {
+                id: `collective-edge-${edge.id}`,
+                type: 'collective-edge',
+                edgeId: edge.id,
+                sourceId: edge.sourceId,
+                targetId: edge.targetId,
+              })}
+            >
+              <line
+                stroke="transparent"
+                strokeWidth="14"
+                x1={source.x}
+                x2={target.x}
+                y1={source.y}
+                y2={target.y}
+              />
+              <line
+                pointerEvents="none"
+                stroke="rgba(185,192,201,0.45)"
+                strokeWidth={1 + edge.similarity * 3.5}
+                x1={source.x}
+                x2={target.x}
+                y1={source.y}
+                y2={target.y}
+              />
+            </g>
           );
         })}
         {nodes.map((node) => {
@@ -272,6 +355,11 @@ export function CollectivePlaystyleLandscape({
                 aria-pressed={selected}
                 role="button"
                 tabIndex={0}
+                {...inspection?.triggerProps(0, {
+                  id: `collective-node-${node.id}`,
+                  type: 'collective-node',
+                  nodeId: node.id,
+                })}
                 onClick={() => onSelectNode(node.id)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' || event.key === ' ') {

@@ -30,12 +30,19 @@ import { HeroThumbnail } from '@/components/hero-thumbnail';
 import {
   CollectivePlaystyleLandscape,
   PlaystyleLandscape,
+  type PlaystyleLandscapeInspection,
   type PlaystyleLandscapeCluster,
 } from '@/components/visualizations/playstyle-landscape';
+import {
+  InspectionPath,
+  type InspectionPathApi,
+  type InspectionPathItem,
+} from '@/components/inspection-path';
 import { CollapsiblePanel } from '@/components/collapsible-panel';
 import { RadarChart } from '@/components/visualizations/radar-chart';
 import {
   heroMetricIds,
+  isCompleteHeroEvaluation,
   isCurrentHeroEvaluation,
   isDotaPosition,
 } from '@/domain/entities/player-hero-evaluation';
@@ -44,7 +51,12 @@ import type {
   PersonalPlaystyleCluster,
 } from '@/domain/entities/personal-playstyle-cluster';
 import type { DotaPosition } from '@/domain/entities/player-hero-evaluation';
-import type { EvaluationPosition } from '@/domain/entities/player-hero-evaluation';
+import type {
+  EvaluationPosition,
+  HeroMetricId,
+  PlayerHeroEvaluationV2,
+} from '@/domain/entities/player-hero-evaluation';
+import type { Hero } from '@/domain/entities/hero';
 import type { RecordPlaystyleCorrectionInput } from '@/application/use-cases/playstyle-correction-use-cases';
 import { communityPlaystyleArchetypeFixture } from '@/infrastructure/repositories/community-playstyle-archetype-fixture';
 import {
@@ -57,6 +69,14 @@ import { heroMetricCopy, type RadarSeries } from '@/lib/hero-metrics';
 
 const clusterer = new AgglomerativePersonalPlaystyleClusterer();
 const communityClusterer = new AgglomerativeCommunityPlaystyleClusterer();
+
+type ProfileInspectionItem =
+  | PlaystyleLandscapeInspection
+  | {
+      id: string;
+      type: 'hero';
+      heroId: string;
+    };
 
 export function PlaystyleProfile() {
   const {
@@ -103,6 +123,9 @@ export function PlaystyleProfile() {
   const [selectedK, setSelectedK] = useState<number | null>(null);
   const [draftCorrections, setDraftCorrections] = useState<
     Omit<RecordPlaystyleCorrectionInput, 'playerId'>[]
+  >([]);
+  const [inspectionItems, setInspectionItems] = useState<
+    InspectionPathItem<ProfileInspectionItem>[]
   >([]);
 
   const completeEvaluations = useMemo(() => {
@@ -450,6 +473,23 @@ export function PlaystyleProfile() {
           générer ton profil de playstyle.
         </p>
       ) : (
+        <InspectionPath
+          items={inspectionItems}
+          onItemsChange={setInspectionItems}
+          renderItem={(item, level, inspectionApi) =>
+            renderInspectionPanel({
+              item,
+              level,
+              inspectionApi,
+              clusters,
+              collectiveNodes: collectiveLandscape.nodes,
+              heroes,
+              evaluations: completeEvaluations,
+              collectiveInputs,
+            })
+          }
+        >
+          {(inspectionApi) => (
         <>
           <PlaystyleResolutionControl
             activeK={activeK}
@@ -467,6 +507,9 @@ export function PlaystyleProfile() {
             }
             selectedClusterId={selectedClusterId}
             onSelectCluster={setSelectedClusterId}
+            inspection={
+              inspectionApi as InspectionPathApi<PlaystyleLandscapeInspection>
+            }
           />
           <CollectivePlaystyleLandscape
             nodes={collectiveLandscape.nodes}
@@ -477,6 +520,9 @@ export function PlaystyleProfile() {
             }
             selectedNodeId={selectedCollectiveNodeId}
             onSelectNode={setSelectedCollectiveNodeId}
+            inspection={
+              inspectionApi as InspectionPathApi<PlaystyleLandscapeInspection>
+            }
           />
           <div className="flex flex-wrap items-center justify-end gap-4 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
             <span className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">
@@ -615,12 +661,20 @@ export function PlaystyleProfile() {
                         return hero ? (
                           <div
                             key={heroId}
+                            aria-label={`Inspect ${hero.displayName}`}
                             className={`relative rounded ${
                               draggedHero?.heroId === heroId
                                 ? 'opacity-55 ring-2 ring-[var(--accent)]'
                                 : ''
                             }`}
                             draggable
+                            role="button"
+                            tabIndex={0}
+                            {...inspectionApi.triggerProps(0, {
+                              id: `hero-${heroId}`,
+                              type: 'hero',
+                              heroId,
+                            })}
                             onDragEnd={() => {
                               setDraggedHero(null);
                               setDropTargetClusterId(null);
@@ -715,6 +769,8 @@ export function PlaystyleProfile() {
             })}
           </div>
         </>
+          )}
+        </InspectionPath>
       )}
     </section>
   );
@@ -843,12 +899,320 @@ function toLandscapeClusters(
   return clusters.map((cluster, index) => ({
     id: cluster.id,
     label: cluster.name ?? `Playstyle ${index + 1}`,
+    heroIds: cluster.heroIds,
     heroNames: cluster.heroIds.map(
       (heroId) =>
         heroes.find((hero) => hero.id === heroId)?.displayName ?? heroId,
     ),
     centroid: cluster.centroid,
   }));
+}
+
+function renderInspectionPanel({
+  item,
+  level,
+  inspectionApi,
+  clusters,
+  collectiveNodes,
+  heroes,
+  evaluations,
+  collectiveInputs,
+}: {
+  item: ProfileInspectionItem;
+  level: number;
+  inspectionApi: InspectionPathApi<ProfileInspectionItem>;
+  clusters: PersonalPlaystyleCluster[];
+  collectiveNodes: {
+    id: string;
+    label?: string;
+    type: string;
+    centroid: CompleteHeroMetricMap;
+    observationCount?: number;
+    personalClusterIds?: string[];
+  }[];
+  heroes: Hero[];
+  evaluations: PlayerHeroEvaluationV2[];
+  collectiveInputs: PersonalPlaystyleCluster[];
+}) {
+  if (item.type === 'personal-node') {
+    const cluster = clusters.find((candidate) => candidate.id === item.clusterId);
+    if (!cluster) {
+      return null;
+    }
+    return (
+      <NodeInspectionPanel
+        api={inspectionApi}
+        centroid={cluster.centroid}
+        heroIds={cluster.heroIds}
+        heroes={heroes}
+        level={level}
+        subtitle={provenanceLabel(cluster)}
+        title={cluster.name ?? 'Playstyle'}
+      />
+    );
+  }
+
+  if (item.type === 'collective-node') {
+    const node = collectiveNodes.find((candidate) => candidate.id === item.nodeId);
+    if (!node) {
+      return null;
+    }
+    const heroIds = uniqueSorted(
+      [
+        ...clusters
+          .filter((cluster) => node.personalClusterIds?.includes(cluster.id))
+          .flatMap((cluster) => cluster.heroIds),
+        ...collectiveInputs
+          .filter((cluster) => node.personalClusterIds?.includes(cluster.id))
+          .flatMap((cluster) => cluster.heroIds),
+      ],
+    );
+    return (
+      <NodeInspectionPanel
+        api={inspectionApi}
+        centroid={node.centroid}
+        heroIds={heroIds}
+        heroes={heroes}
+        level={level}
+        subtitle={
+          node.type === 'personal-playstyle'
+            ? 'Mine'
+            : `${node.observationCount ?? 0} observations`
+        }
+        title={node.label ?? 'Collective region'}
+      />
+    );
+  }
+
+  if (item.type === 'personal-edge') {
+    const source = clusters.find((cluster) => cluster.id === item.sourceId);
+    const target = clusters.find((cluster) => cluster.id === item.targetId);
+    if (!source || !target) {
+      return null;
+    }
+    return (
+      <EdgeInspectionPanel
+        left={{
+          id: source.id,
+          label: source.name ?? 'Playstyle',
+          centroid: source.centroid,
+        }}
+        right={{
+          id: target.id,
+          label: target.name ?? 'Playstyle',
+          centroid: target.centroid,
+        }}
+      />
+    );
+  }
+
+  if (item.type === 'collective-edge') {
+    const source = collectiveNodes.find((node) => node.id === item.sourceId);
+    const target = collectiveNodes.find((node) => node.id === item.targetId);
+    if (!source || !target) {
+      return null;
+    }
+    return (
+      <EdgeInspectionPanel
+        left={{
+          id: source.id,
+          label: source.label ?? 'Collective region',
+          centroid: source.centroid,
+        }}
+        right={{
+          id: target.id,
+          label: target.label ?? 'Collective region',
+          centroid: target.centroid,
+        }}
+      />
+    );
+  }
+
+  const hero = heroes.find((candidate) => candidate.id === item.heroId);
+  const evaluation = evaluations.find(
+    (candidate) =>
+      candidate.heroId === item.heroId && isCompleteHeroEvaluation(candidate),
+  );
+  return (
+    <div className="grid gap-3">
+      <div>
+        <p className="text-base font-semibold text-[var(--text-primary)]">
+          {hero?.displayName ?? item.heroId}
+        </p>
+        <p className="text-xs text-[var(--text-secondary)]">
+          Personal hero evaluation
+        </p>
+      </div>
+      {hero && evaluation && isCompleteHeroEvaluation(evaluation) ? (
+        <RadarChart series={[toHeroRadarSeries(hero.displayName, evaluation)]} />
+      ) : (
+        <p className="rounded border border-[var(--border)] px-3 py-2 text-sm text-[var(--text-secondary)]">
+          No complete personal radar yet.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function NodeInspectionPanel({
+  api,
+  centroid,
+  heroIds,
+  heroes,
+  level,
+  subtitle,
+  title,
+}: {
+  api: InspectionPathApi<ProfileInspectionItem>;
+  centroid: CompleteHeroMetricMap;
+  heroIds: string[];
+  heroes: Hero[];
+  level: number;
+  subtitle: string;
+  title: string;
+}) {
+  return (
+    <div className="grid gap-3">
+      <div>
+        <p className="text-base font-semibold text-[var(--text-primary)]">
+          {title}
+        </p>
+        <p className="text-xs text-[var(--text-secondary)]">{subtitle}</p>
+      </div>
+      <RadarChart series={[toCentroidRadarSeries('inspection-node', title, centroid)]} />
+      <div className="grid gap-2">
+        <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+          Heroes
+        </p>
+        {heroIds.length === 0 ? (
+          <p className="text-sm text-[var(--text-secondary)]">
+            No hero examples available yet.
+          </p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {heroIds.map((heroId) => {
+              const hero = heroes.find((candidate) => candidate.id === heroId);
+              return (
+                <button
+                  key={heroId}
+                  aria-label={`Inspect ${hero?.displayName ?? heroId}`}
+                  className="rounded border border-[var(--border)] bg-[var(--surface)] p-1 text-xs text-[var(--text-primary)]"
+                  type="button"
+                  {...api.triggerProps(level + 1, {
+                    id: `hero-${heroId}`,
+                    type: 'hero',
+                    heroId,
+                  })}
+                >
+                  {hero ? (
+                    <HeroThumbnail hero={hero} size="small" className="rounded" />
+                  ) : (
+                    heroId
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EdgeInspectionPanel({
+  left,
+  right,
+}: {
+  left: { id: string; label: string; centroid: CompleteHeroMetricMap };
+  right: { id: string; label: string; centroid: CompleteHeroMetricMap };
+}) {
+  const differences = topMetricDifferences(left.centroid, right.centroid);
+  return (
+    <div className="grid gap-3">
+      <div>
+        <p className="text-base font-semibold text-[var(--text-primary)]">
+          {left.label} vs {right.label}
+        </p>
+        <p className="text-xs text-[var(--text-secondary)]">
+          Difference between connected playstyles
+        </p>
+      </div>
+      <RadarChart
+        series={[
+          toCentroidRadarSeries(left.id, left.label, left.centroid),
+          toCentroidRadarSeries(right.id, right.label, right.centroid),
+        ]}
+      />
+      <div className="grid gap-1 text-sm text-[var(--text-secondary)]">
+        {differences.map((difference) => (
+          <div
+            key={difference.metricId}
+            className="flex items-center justify-between gap-3 rounded border border-[var(--border)] px-2 py-1"
+          >
+            <span>{heroMetricCopy[difference.metricId].label}</span>
+            <span className="font-semibold text-[var(--text-primary)]">
+              {difference.left} / {difference.right}
+            </span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function toCentroidRadarSeries(
+  id: string,
+  label: string,
+  centroid: CompleteHeroMetricMap,
+): RadarSeries {
+  return {
+    heroId: id,
+    heroName: label,
+    points: heroMetricIds.map((metricId) => ({
+      metricId,
+      label: heroMetricCopy[metricId].label,
+      value: centroid[metricId],
+    })),
+  };
+}
+
+function toHeroRadarSeries(
+  heroName: string,
+  evaluation: PlayerHeroEvaluationV2,
+): RadarSeries {
+  return {
+    heroId: evaluation.heroId,
+    heroName,
+    points: heroMetricIds.map((metricId) => ({
+      metricId,
+      label: heroMetricCopy[metricId].label,
+      value: evaluation.metrics[metricId] ?? 0,
+    })),
+  };
+}
+
+function topMetricDifferences(
+  left: CompleteHeroMetricMap,
+  right: CompleteHeroMetricMap,
+): { metricId: HeroMetricId; left: number; right: number; delta: number }[] {
+  return heroMetricIds
+    .map((metricId) => ({
+      metricId,
+      left: left[metricId],
+      right: right[metricId],
+      delta: Math.abs(left[metricId] - right[metricId]),
+    }))
+    .sort((leftDifference, rightDifference) => {
+      if (leftDifference.delta !== rightDifference.delta) {
+        return rightDifference.delta - leftDifference.delta;
+      }
+      return leftDifference.metricId.localeCompare(rightDifference.metricId);
+    })
+    .slice(0, 3);
+}
+
+function uniqueSorted(values: string[]): string[] {
+  return [...new Set(values)].sort((left, right) => left.localeCompare(right));
 }
 
 function applySavedNameOverrides(

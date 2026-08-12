@@ -384,6 +384,50 @@ describe('PlaystyleProfile', () => {
       screen.getByRole('img', { name: /collective playstyle landscape/i }),
     ).toBeInTheDocument();
   });
+
+  it('opens cascading inspections from playstyle nodes to hero radars', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppStateProvider>
+        <ResolvedPlayerSpace pseudo="Inspector" />
+      </AppStateProvider>,
+    );
+
+    await screen.findByRole('tab', { name: /questionnaire/i });
+    await user.click(screen.getByRole('tab', { name: /playstyle profile/i }));
+    expect(
+      await screen.findByRole('heading', { name: /your playstyles/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.focus(within(playstyleCard(1)).getByLabelText(/inspect axe/i));
+    expect(
+      await screen.findByText(/personal hero evaluation/i),
+    ).toBeInTheDocument();
+
+    fireEvent.focus(
+      screen.getAllByRole('button', { name: /inspect connection/i })[0],
+    );
+    expect(
+      await screen.findByText(/difference between connected playstyles/i),
+    ).toBeInTheDocument();
+
+    fireEvent.focus(
+      screen.getByRole('button', { name: /select playstyle 1/i }),
+    );
+
+    const nodePanel = await screen.findByRole('dialog');
+    expect(within(nodePanel).getByText(/^Heroes$/i)).toBeInTheDocument();
+    expect(
+      within(nodePanel).getByRole('img', { name: /radar personnel/i }),
+    ).toBeInTheDocument();
+
+    fireEvent.focus(
+      within(nodePanel).getAllByRole('button', { name: /inspect /i })[0],
+    );
+
+    await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(2));
+    expect(screen.getByText(/personal hero evaluation/i)).toBeInTheDocument();
+  });
 });
 
 function ResolvedPlayerSpace({ pseudo }: { pseudo: string }) {
