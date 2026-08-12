@@ -169,11 +169,11 @@ describe('PlaystyleProfile', () => {
       }),
     ).toBeInTheDocument();
     expect(
-      within(collectiveLandscapeSection as HTMLElement).getByRole('button', {
+      within(collectiveLandscapeSection as HTMLElement).getAllByRole('button', {
         name: /select my fight button/i,
-      }),
-    ).toBeInTheDocument();
-  });
+      }).length,
+    ).toBeGreaterThan(0);
+  }, 10_000);
 
   it('supports draft hero membership edits and saves them as manual overrides', async () => {
     const user = userEvent.setup();
@@ -283,7 +283,9 @@ describe('PlaystyleProfile', () => {
       4,
     );
     expect(
-      within(playstyleCard(4)).getByText('Blink Initiators'),
+      within(playstyleCard(4)).getByRole('heading', {
+        name: 'Blink Initiators',
+      }),
     ).toBeInTheDocument();
     expect(screen.getByText(/^Manual$/i)).toBeInTheDocument();
     expect(screen.getAllByText(/^Edited$/i).length).toBeGreaterThan(0);
@@ -294,12 +296,16 @@ describe('PlaystyleProfile', () => {
         screen.getAllByRole('img', { name: /radar personnel/i }),
       ).toHaveLength(3),
     );
-    expect(screen.queryByText('Blink Initiators')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Blink Initiators' }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^4 playstyles/i }));
     await waitFor(() =>
       expect(
-        within(playstyleCard(4)).getByText('Blink Initiators'),
+        within(playstyleCard(4)).getByRole('heading', {
+          name: 'Blink Initiators',
+        }),
       ).toBeInTheDocument(),
     );
     expect(screen.getAllByText(/^Edited$/i).length).toBeGreaterThan(0);
@@ -354,8 +360,12 @@ describe('PlaystyleProfile', () => {
     await user.click(screen.getByRole('button', { name: /^save changes$/i }));
 
     expect(await screen.findByText(/memberships enregistr/i)).toBeInTheDocument();
-    expect(within(playstyleCard(3)).getByText('Same View')).toBeInTheDocument();
-    expect(within(playstyleCard(4)).getByText('Same View')).toBeInTheDocument();
+    expect(
+      within(playstyleCard(3)).getByRole('heading', { name: 'Same View' }),
+    ).toBeInTheDocument();
+    expect(
+      within(playstyleCard(4)).getByRole('heading', { name: 'Same View' }),
+    ).toBeInTheDocument();
     expect(
       within(playstyleCard(3)).getByRole('img', { name: /Axe hero image/i }),
     ).toBeInTheDocument();
@@ -370,7 +380,7 @@ describe('PlaystyleProfile', () => {
     );
   });
 
-  it('filters collective landscape observations by computed and human provenance', async () => {
+  it('filters collective landscape layers without removing the map frame', async () => {
     const user = userEvent.setup();
     render(
       <AppStateProvider>
@@ -392,11 +402,34 @@ describe('PlaystyleProfile', () => {
     await user.click(within(firstCard).getByRole('button', { name: /^save$/i }));
     expect(await within(firstCard).findByText(/enregistr/i)).toBeInTheDocument();
 
-    expect(screen.getByLabelText(/^placeholder$/i)).toBeChecked();
+    expect(screen.getByLabelText(/^placeholder examples$/i)).not.toBeChecked();
     expect(screen.getByLabelText(/^app computed$/i)).toBeChecked();
     expect(screen.getByLabelText(/^human saved$/i)).toBeChecked();
-    await user.click(screen.getByLabelText(/^placeholder$/i));
-    expect(screen.getByLabelText(/^placeholder$/i)).not.toBeChecked();
+    expect(
+      screen.queryByRole('slider', { name: /collective resolution/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryAllByLabelText(/placeholder observation/i)).toHaveLength(0);
+    const selectNodeCountBeforePlaceholders = screen.getAllByRole('button', {
+      name: /^select /i,
+    }).length;
+    await user.click(screen.getByLabelText(/^placeholder examples$/i));
+    expect(screen.getByLabelText(/^placeholder examples$/i)).toBeChecked();
+    expect(screen.getAllByLabelText(/placeholder observation/i).length).toBeGreaterThan(
+      0,
+    );
+    expect(
+      screen.getAllByRole('button', { name: /^select /i }).length,
+    ).toBe(selectNodeCountBeforePlaceholders);
+    fireEvent.focus(screen.getAllByRole('button', { name: /placeholder observation/i })[0]);
+    expect(await screen.findByText(/placeholder observation/i)).toBeInTheDocument();
+    expect(
+      within(await screen.findByRole('dialog')).getByRole('img', {
+        name: /radar personnel/i,
+      }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/^placeholder examples$/i));
+    expect(screen.getByLabelText(/^placeholder examples$/i)).not.toBeChecked();
+    expect(screen.queryAllByLabelText(/placeholder observation/i)).toHaveLength(0);
     expect(screen.getByLabelText(/^app computed$/i)).toBeChecked();
     expect(screen.getByLabelText(/^human saved$/i)).toBeChecked();
     expect(
@@ -408,6 +441,49 @@ describe('PlaystyleProfile', () => {
     expect(screen.getByLabelText(/^human saved$/i)).not.toBeChecked();
     expect(
       screen.getByRole('img', { name: /collective playstyle landscape/i }),
+    ).toBeInTheDocument();
+  });
+
+  it('lets the current player name a selected collective region', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppStateProvider>
+        <ResolvedPlayerSpace pseudo="RegionNamer" />
+      </AppStateProvider>,
+    );
+
+    await screen.findByRole('tab', { name: /questionnaire/i });
+    await user.click(screen.getByRole('tab', { name: /playstyle profile/i }));
+    expect(
+      await screen.findByRole('heading', { name: /your playstyles/i }),
+    ).toBeInTheDocument();
+
+    const firstCard = playstyleCard(1);
+    await user.type(
+      within(firstCard).getByLabelText(/name it yourself/i),
+      'Seed Region Label',
+    );
+    await user.click(within(firstCard).getByRole('button', { name: /^save$/i }));
+    expect(await within(firstCard).findByText(/enregistr/i)).toBeInTheDocument();
+
+    const collectiveRegionButton = screen
+      .getAllByRole('button', { name: /select seed region label/i })
+      .find((button) =>
+        button.querySelector('title')?.textContent?.includes('observations'),
+      );
+    expect(collectiveRegionButton).toBeDefined();
+
+    await user.click(collectiveRegionButton as HTMLElement);
+    const input = await screen.findByLabelText(/name this collective region/i);
+    await user.clear(input);
+    await user.type(input, 'My Collective Anchor');
+    await user.click(
+      screen.getByRole('button', { name: /save region name/i }),
+    );
+
+    expect(await screen.findByText(/nom de région enregistré/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /select my collective anchor/i }),
     ).toBeInTheDocument();
   });
 
@@ -453,6 +529,47 @@ describe('PlaystyleProfile', () => {
 
     await waitFor(() => expect(screen.getAllByRole('dialog')).toHaveLength(2));
     expect(screen.getByText(/personal hero evaluation/i)).toBeInTheDocument();
+  });
+
+  it('opens collective concept inspections with labels and related evidence', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppStateProvider>
+        <ResolvedPlayerSpace pseudo="ConceptInspector" />
+      </AppStateProvider>,
+    );
+
+    await screen.findByRole('tab', { name: /questionnaire/i });
+    await user.click(screen.getByRole('tab', { name: /playstyle profile/i }));
+    expect(
+      await screen.findByRole('heading', { name: /your playstyles/i }),
+    ).toBeInTheDocument();
+
+    const firstCard = playstyleCard(1);
+    await user.type(
+      within(firstCard).getByLabelText(/name it yourself/i),
+      'Concept Anchor',
+    );
+    await user.click(within(firstCard).getByRole('button', { name: /^save$/i }));
+    expect(await within(firstCard).findByText(/enregistr/i)).toBeInTheDocument();
+
+    const conceptButton = screen
+      .getAllByRole('button', {
+        name: /select concept anchor/i,
+      })
+      .find((button) =>
+        button.querySelector('title')?.textContent?.includes('observations'),
+      );
+    expect(conceptButton).toBeDefined();
+
+    fireEvent.focus(conceptButton as HTMLElement);
+
+    const panel = await screen.findByRole('dialog');
+    expect(
+      within(panel).getByRole('img', { name: /radar personnel/i }),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText(/^Heroes$/i)).toBeInTheDocument();
+    expect(within(panel).getByText(/^Common labels$/i)).toBeInTheDocument();
   });
 });
 

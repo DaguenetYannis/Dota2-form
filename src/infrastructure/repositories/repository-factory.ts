@@ -9,6 +9,7 @@ import { InMemoryPlayerHeroRepository } from './in-memory-player-hero-repository
 import { InMemoryPlayerHeroEvaluationRepository } from './in-memory-player-hero-evaluation-repository';
 import { InMemoryPlayerHeroMatchupRepository } from './in-memory-player-hero-matchup-repository';
 import { InMemoryPersonalPlaystyleClusterRepository } from './in-memory-personal-playstyle-cluster-repository';
+import { InMemoryCommunityRegionNameRepository } from './in-memory-community-region-name-repository';
 import { InMemoryPlaystyleCorrectionRepository } from './in-memory-playstyle-correction-repository';
 import { InMemoryPlayerPreferencesRepository } from './in-memory-player-preferences-repository';
 import { InMemoryPlayerQuestionnaireRepository } from './in-memory-player-questionnaire-repository';
@@ -26,6 +27,7 @@ import { SupabasePlayerPreferencesRepository } from './supabase-player-preferenc
 import { SupabasePlayerQuestionnaireRepository } from './supabase-player-questionnaire-repository';
 import { SupabasePlayerRepository } from './supabase-player-repository';
 import { SupabasePersonalPlaystyleClusterRepository } from './supabase-personal-playstyle-cluster-repository';
+import { SupabaseCommunityRegionNameRepository } from './supabase-community-region-name-repository';
 
 export type RepositoryMode = 'auto' | 'memory' | 'supabase';
 
@@ -52,6 +54,7 @@ export function createInMemoryRepositories(): AppRepositories {
     heroEvaluations: new InMemoryPlayerHeroEvaluationRepository(),
     heroMatchups: new InMemoryPlayerHeroMatchupRepository(),
     personalPlaystyleClusters: new InMemoryPersonalPlaystyleClusterRepository(),
+    communityRegionNames: new InMemoryCommunityRegionNameRepository(),
     playstyleCorrections: new InMemoryPlaystyleCorrectionRepository(),
     heroCategories: new InMemoryHeroCategoryRepository(),
     playerHeroCategories: new InMemoryPlayerHeroCategoryRepository(),
@@ -74,6 +77,7 @@ export function createSupabaseRepositories(
     personalPlaystyleClusters: new SupabasePersonalPlaystyleClusterRepository(
       client,
     ),
+    communityRegionNames: new SupabaseCommunityRegionNameRepository(client),
     playstyleCorrections: new InMemoryPlaystyleCorrectionRepository(),
     heroCategories: new SupabaseHeroCategoryRepository(client),
     playerHeroCategories: new SupabasePlayerHeroCategoryRepository(client),

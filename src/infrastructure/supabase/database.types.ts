@@ -292,6 +292,36 @@ export interface Database {
           },
         ];
       };
+      community_region_names: {
+        Row: {
+          id: string;
+          player_id: string;
+          region_id: string;
+          name: string;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          player_id: string;
+          region_id: string;
+          name: string;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<
+          Database['public']['Tables']['community_region_names']['Insert']
+        >;
+        Relationships: [
+          {
+            foreignKeyName: 'community_region_names_player_id_fkey';
+            columns: ['player_id'];
+            isOneToOne: false;
+            referencedRelation: 'players';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       player_questionnaires: {
         Row: {
           player_id: string;
