@@ -117,6 +117,8 @@ export function PlaystyleProfile() {
     null,
   );
   const [draftOriginalK, setDraftOriginalK] = useState<number | null>(null);
+  const [includeFixtureCollective, setIncludeFixtureCollective] =
+    useState(true);
   const [includeComputedCollective, setIncludeComputedCollective] =
     useState(true);
   const [includeHumanCollective, setIncludeHumanCollective] = useState(true);
@@ -141,34 +143,37 @@ export function PlaystyleProfile() {
     () => explainAgglomerativeClustering(completeEvaluations),
     [completeEvaluations],
   );
-  const manualSavedClusters = useMemo(() => {
+  const playerSavedClusters = useMemo(() => {
     if (!currentPlayer) {
       return [];
     }
     return personalPlaystyleClusters
       .filter((cluster) => cluster.playerId === currentPlayer.id)
-      .filter((cluster) => cluster.membershipSource === 'manual');
+      .filter((cluster) => Boolean(cluster.name?.trim()));
   }, [currentPlayer, personalPlaystyleClusters]);
+  const playerSavedResolutionK =
+    playerSavedClusters.length > 0 ? playerSavedClusters.length : 0;
   const recommendedK = explanation.selectedK;
+  const defaultK = playerSavedResolutionK || recommendedK;
   const candidateMaxK = explanation.candidates.at(-1)?.k ?? 0;
   const maxK = Math.max(
     candidateMaxK,
     draftClusters?.length ?? 0,
-    manualSavedClusters.length,
+    playerSavedResolutionK,
   );
 
   useEffect(() => {
-    if (recommendedK === 0) {
+    if (defaultK === 0) {
       setSelectedK(null);
       return;
     }
     setSelectedK((current) => {
       if (current === null || current > maxK) {
-        return recommendedK;
+        return defaultK;
       }
       return current;
     });
-  }, [maxK, recommendedK]);
+  }, [defaultK, maxK]);
 
   const activeK = selectedK ?? recommendedK;
   const recommendedRanks = useMemo(
@@ -192,10 +197,13 @@ export function PlaystyleProfile() {
   }, [activeK, completeEvaluations, currentPlayer, personalPlaystyleClusters]);
   const activeManualSavedClusters = useMemo(
     () =>
-      manualSavedClusters.length === activeK
-        ? recomputeClusterCentroids(manualSavedClusters, completeEvaluations)
+      playerSavedClusters.length === activeK
+        ? recomputeClusterCentroids(
+            markSavedPlayerConfiguration(playerSavedClusters),
+            completeEvaluations,
+          )
         : [],
-    [activeK, completeEvaluations, manualSavedClusters],
+    [activeK, completeEvaluations, playerSavedClusters],
   );
   const baseClusters = useMemo(
     () =>
@@ -242,20 +250,24 @@ export function PlaystyleProfile() {
   );
   const collectiveInputs = useMemo(
     () => {
+      const fixtureInputs = includeFixtureCollective
+        ? collectivePersonalPlaystyleClustersFixture
+        : [];
       const computedInputs = includeComputedCollective
-        ? [
-            ...collectivePersonalPlaystyleClustersFixture,
-            ...computedClusters.map(toComputedCollectiveObservation),
-          ]
+        ? computedClusters.map(toComputedCollectiveObservation)
         : [];
       const humanInputs = includeHumanCollective
         ? savedCollectiveObservations
         : [];
-      return mergeCollectivePersonalClusters(computedInputs, humanInputs);
+      return mergeCollectivePersonalClusters(
+        [...fixtureInputs, ...computedInputs],
+        humanInputs,
+      );
     },
     [
       computedClusters,
       includeComputedCollective,
+      includeFixtureCollective,
       includeHumanCollective,
       savedCollectiveObservations,
     ],
@@ -530,13 +542,23 @@ export function PlaystyleProfile() {
             </span>
             <label className="inline-flex items-center gap-2">
               <input
+                checked={includeFixtureCollective}
+                type="checkbox"
+                onChange={(event) =>
+                  setIncludeFixtureCollective(event.target.checked)
+                }
+              />
+              Placeholder
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input
                 checked={includeComputedCollective}
                 type="checkbox"
                 onChange={(event) =>
                   setIncludeComputedCollective(event.target.checked)
                 }
               />
-              Computed
+              App computed
             </label>
             <label className="inline-flex items-center gap-2">
               <input
@@ -546,7 +568,7 @@ export function PlaystyleProfile() {
                   setIncludeHumanCollective(event.target.checked)
                 }
               />
-              Human
+              Human saved
             </label>
           </div>
           <CollapsiblePanel title="Manual playstyle editing" headingLevel={3}>
@@ -1224,6 +1246,17 @@ function applySavedNameOverrides(
       ? { ...cluster, name: savedNames[cluster.id] }
       : cluster,
   );
+}
+
+function markSavedPlayerConfiguration(
+  clusters: PersonalPlaystyleCluster[],
+): PersonalPlaystyleCluster[] {
+  return clusters.map((cluster) => ({
+    ...cluster,
+    membershipSource: 'manual',
+    provenance:
+      cluster.provenance === 'manual' ? 'manual' : 'manual-edited',
+  }));
 }
 
 function provenanceLabel(cluster: PersonalPlaystyleCluster): string {

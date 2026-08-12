@@ -258,6 +258,18 @@ describe('PlaystyleProfile', () => {
     await user.click(screen.getByLabelText(/allow heroes in multiple playstyles/i));
     dragHeroBetweenCards('Axe', 1, 4);
     await user.type(
+      within(playstyleCard(1)).getByLabelText(/name it yourself/i),
+      'Frontline One',
+    );
+    await user.type(
+      within(playstyleCard(2)).getByLabelText(/name it yourself/i),
+      'Backline Two',
+    );
+    await user.type(
+      within(playstyleCard(3)).getByLabelText(/name it yourself/i),
+      'Utility Three',
+    );
+    await user.type(
       within(playstyleCard(4)).getByLabelText(/name it yourself/i),
       'Blink Initiators',
     );
@@ -274,6 +286,7 @@ describe('PlaystyleProfile', () => {
       within(playstyleCard(4)).getByText('Blink Initiators'),
     ).toBeInTheDocument();
     expect(screen.getByText(/^Manual$/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/^Edited$/i).length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: /^3 playstyles/i }));
     await waitFor(() =>
@@ -289,6 +302,7 @@ describe('PlaystyleProfile', () => {
         within(playstyleCard(4)).getByText('Blink Initiators'),
       ).toBeInTheDocument(),
     );
+    expect(screen.getAllByText(/^Edited$/i).length).toBeGreaterThan(0);
   });
 
   it('allows duplicate overlapping manual playstyles with the same label', async () => {
@@ -321,6 +335,14 @@ describe('PlaystyleProfile', () => {
       within(playstyleCard(4)).queryByRole('img', { name: /Axe hero image/i }),
     ).not.toBeInTheDocument();
     dragHeroBetweenCards('Axe', 1, 4);
+    await user.type(
+      within(playstyleCard(1)).getByLabelText(/name it yourself/i),
+      'Original One',
+    );
+    await user.type(
+      within(playstyleCard(2)).getByLabelText(/name it yourself/i),
+      'Original Two',
+    );
     await user.type(
       within(playstyleCard(3)).getByLabelText(/name it yourself/i),
       'Same View',
@@ -370,16 +392,20 @@ describe('PlaystyleProfile', () => {
     await user.click(within(firstCard).getByRole('button', { name: /^save$/i }));
     expect(await within(firstCard).findByText(/enregistr/i)).toBeInTheDocument();
 
-    expect(screen.getByLabelText(/^computed$/i)).toBeChecked();
-    expect(screen.getByLabelText(/^human$/i)).toBeChecked();
-    await user.click(screen.getByLabelText(/^computed$/i));
-    expect(screen.getByLabelText(/^computed$/i)).not.toBeChecked();
-    expect(screen.getByLabelText(/^human$/i)).toBeChecked();
+    expect(screen.getByLabelText(/^placeholder$/i)).toBeChecked();
+    expect(screen.getByLabelText(/^app computed$/i)).toBeChecked();
+    expect(screen.getByLabelText(/^human saved$/i)).toBeChecked();
+    await user.click(screen.getByLabelText(/^placeholder$/i));
+    expect(screen.getByLabelText(/^placeholder$/i)).not.toBeChecked();
+    expect(screen.getByLabelText(/^app computed$/i)).toBeChecked();
+    expect(screen.getByLabelText(/^human saved$/i)).toBeChecked();
     expect(
       screen.getByRole('img', { name: /collective playstyle landscape/i }),
     ).toBeInTheDocument();
-    await user.click(screen.getByLabelText(/^human$/i));
-    expect(screen.getByLabelText(/^human$/i)).not.toBeChecked();
+    await user.click(screen.getByLabelText(/^app computed$/i));
+    expect(screen.getByLabelText(/^app computed$/i)).not.toBeChecked();
+    await user.click(screen.getByLabelText(/^human saved$/i));
+    expect(screen.getByLabelText(/^human saved$/i)).not.toBeChecked();
     expect(
       screen.getByRole('img', { name: /collective playstyle landscape/i }),
     ).toBeInTheDocument();
