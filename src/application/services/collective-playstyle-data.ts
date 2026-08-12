@@ -1,10 +1,10 @@
 import type { PlaystyleLabel, PlaystyleLabelObservation } from '@/domain/entities/community-playstyle-region';
 import type { PersonalPlaystyleCluster } from '@/domain/entities/personal-playstyle-cluster';
 
-export function savedNamedPersonalPlaystyleClusters(
+export function personalPlaystyleClustersForCollective(
   clusters: PersonalPlaystyleCluster[],
 ): PersonalPlaystyleCluster[] {
-  return clusters.filter((cluster) => Boolean(cluster.name?.trim()));
+  return [...clusters].sort((left, right) => left.id.localeCompare(right.id));
 }
 
 export function mergeCollectivePersonalClusters(

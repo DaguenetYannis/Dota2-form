@@ -31,7 +31,7 @@ import {
   mergeCollectivePersonalClusters,
   mergePlaystyleLabelObservations,
   mergePlaystyleLabels,
-  savedNamedPersonalPlaystyleClusters,
+  personalPlaystyleClustersForCollective,
 } from '@/application/services/collective-playstyle-data';
 import { HeroThumbnail } from '@/components/hero-thumbnail';
 import {
@@ -242,13 +242,13 @@ export function PlaystyleProfile() {
     () => toLandscapeClusters(clusters, heroes),
     [clusters, heroes],
   );
-  const savedNamedClusters = useMemo(
-    () => savedNamedPersonalPlaystyleClusters(personalPlaystyleClusters),
+  const persistedCollectiveClusters = useMemo(
+    () => personalPlaystyleClustersForCollective(personalPlaystyleClusters),
     [personalPlaystyleClusters],
   );
   const savedCollectiveObservations = useMemo(
-    () => savedNamedClusters.map(toHumanCollectiveObservation),
-    [savedNamedClusters],
+    () => persistedCollectiveClusters.map(toHumanCollectiveObservation),
+    [persistedCollectiveClusters],
   );
   const savedLabelData = useMemo(
     () => createSavedPlaystyleLabelObservations(savedCollectiveObservations),

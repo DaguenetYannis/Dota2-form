@@ -2,20 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { CompleteHeroMetricMap, PersonalPlaystyleCluster } from '@/domain/entities/personal-playstyle-cluster';
 import {
   mergeCollectivePersonalClusters,
-  savedNamedPersonalPlaystyleClusters,
+  personalPlaystyleClustersForCollective,
 } from './collective-playstyle-data';
 
 describe('collective playstyle data preparation', () => {
   it('includes saved named personal playstyles in collective input', () => {
     const saved = cluster('saved-a', 'My Save');
-    expect(savedNamedPersonalPlaystyleClusters([saved])).toEqual([saved]);
+    expect(personalPlaystyleClustersForCollective([saved])).toEqual([saved]);
   });
 
-  it('excludes unsaved generated personal playstyles from collective input', () => {
+  it('includes unnamed persisted personal playstyles in collective geometry', () => {
     const saved = cluster('saved-a', 'My Save');
     const unsaved = cluster('generated-a', null);
 
-    expect(savedNamedPersonalPlaystyleClusters([saved, unsaved])).toEqual([
+    expect(personalPlaystyleClustersForCollective([saved, unsaved])).toEqual([
+      unsaved,
       saved,
     ]);
   });
