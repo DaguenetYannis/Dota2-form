@@ -252,6 +252,46 @@ export interface Database {
           },
         ];
       };
+      personal_playstyle_clusters: {
+        Row: {
+          id: string;
+          player_id: string;
+          hero_ids: string[];
+          centroid: Json;
+          name: string | null;
+          membership_source: string | null;
+          provenance: string | null;
+          source_computed_cluster_id: string | null;
+          source_configuration_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id: string;
+          player_id: string;
+          hero_ids: string[];
+          centroid: Json;
+          name?: string | null;
+          membership_source?: string | null;
+          provenance?: string | null;
+          source_computed_cluster_id?: string | null;
+          source_configuration_id?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: Partial<
+          Database['public']['Tables']['personal_playstyle_clusters']['Insert']
+        >;
+        Relationships: [
+          {
+            foreignKeyName: 'personal_playstyle_clusters_player_id_fkey';
+            columns: ['player_id'];
+            isOneToOne: false;
+            referencedRelation: 'players';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
       player_questionnaires: {
         Row: {
           player_id: string;
