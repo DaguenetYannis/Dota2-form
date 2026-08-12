@@ -6,8 +6,15 @@ import {
   explainAgglomerativeClustering,
   type AgglomerativeCutCandidateScore,
 } from '@/application/services/personal-playstyle-clusterer';
-import { AgglomerativeCommunityPlaystyleClusterer } from '@/application/services/community-playstyle-clusterer';
-import { buildCollectivePlaystyleLandscapeModel } from '@/application/services/playstyle-landscape-builder';
+import {
+  AgglomerativeCommunityPlaystyleClusterer,
+  explainCommunityPlaystyleClustering,
+} from '@/application/services/community-playstyle-clusterer';
+import {
+  buildCollectivePlaystyleLandscapeModel,
+  type CollectiveLandscapeEdge,
+  type CollectiveLandscapeNode,
+} from '@/application/services/playstyle-landscape-builder';
 import {
   createSavedPlaystyleLabelObservations,
   suggestPlaystyleNames,
@@ -56,6 +63,11 @@ import type {
   HeroMetricId,
   PlayerHeroEvaluationV2,
 } from '@/domain/entities/player-hero-evaluation';
+import type {
+  CommunityPlaystyleRegion,
+  PlaystyleLabel,
+  PlaystyleLabelObservation,
+} from '@/domain/entities/community-playstyle-region';
 import type { Hero } from '@/domain/entities/hero';
 import type { RecordPlaystyleCorrectionInput } from '@/application/use-cases/playstyle-correction-use-cases';
 import { communityPlaystyleArchetypeFixture } from '@/infrastructure/repositories/community-playstyle-archetype-fixture';
@@ -84,10 +96,16 @@ export function PlaystyleProfile() {
     heroEvaluations,
     heroes,
     personalPlaystyleClusters,
+    communityRegionNames,
     recordPlaystyleCorrection,
     savePersonalPlaystyleClusterName,
+    saveCommunityRegionName,
   } = useAppState();
   const [draftNames, setDraftNames] = useState<Record<string, string>>({});
+  const [draftRegionNames, setDraftRegionNames] = useState<Record<string, string>>(
+    {},
+  );
+  const [regionNameMessage, setRegionNameMessage] = useState<string | null>(null);
   const [savedNameOverrides, setSavedNameOverrides] = useState<
     Record<string, string | null>
   >({});
@@ -117,11 +135,10 @@ export function PlaystyleProfile() {
     null,
   );
   const [draftOriginalK, setDraftOriginalK] = useState<number | null>(null);
-  const [includeFixtureCollective, setIncludeFixtureCollective] =
-    useState(true);
-  const [includeComputedCollective, setIncludeComputedCollective] =
-    useState(true);
-  const [includeHumanCollective, setIncludeHumanCollective] = useState(true);
+  const [showPlaceholderCollective, setShowPlaceholderCollective] =
+    useState(false);
+  const [showComputedCollective, setShowComputedCollective] = useState(true);
+  const [showHumanCollective, setShowHumanCollective] = useState(true);
   const [selectedK, setSelectedK] = useState<number | null>(null);
   const [draftCorrections, setDraftCorrections] = useState<
     Omit<RecordPlaystyleCorrectionInput, 'playerId'>[]
@@ -129,6 +146,7 @@ export function PlaystyleProfile() {
   const [inspectionItems, setInspectionItems] = useState<
     InspectionPathItem<ProfileInspectionItem>[]
   >([]);
+  const currentPlayerId = currentPlayer?.id;
 
   const completeEvaluations = useMemo(() => {
     if (!currentPlayer) {
@@ -248,42 +266,85 @@ export function PlaystyleProfile() {
       ),
     [savedLabelData.observations],
   );
-  const collectiveInputs = useMemo(
-    () => {
-      const fixtureInputs = includeFixtureCollective
-        ? collectivePersonalPlaystyleClustersFixture
-        : [];
-      const computedInputs = includeComputedCollective
-        ? computedClusters.map(toComputedCollectiveObservation)
-        : [];
-      const humanInputs = includeHumanCollective
-        ? savedCollectiveObservations
-        : [];
-      return mergeCollectivePersonalClusters(
-        [...fixtureInputs, ...computedInputs],
-        humanInputs,
-      );
-    },
+  const computedCollectiveObservations = useMemo(
+    () => computedClusters.map(toComputedCollectiveObservation),
+    [computedClusters],
+  );
+  const collectiveStructureInputs = useMemo(
+    () =>
+      mergeCollectivePersonalClusters(
+        computedCollectiveObservations,
+        savedCollectiveObservations,
+      ),
+    [computedCollectiveObservations, savedCollectiveObservations],
+  );
+  const collectiveExplanation = useMemo(
+    () => explainCommunityPlaystyleClustering(collectiveStructureInputs),
+    [collectiveStructureInputs],
+  );
+  const collectiveRecommendedK = collectiveExplanation.selectedK;
+  const collectiveReferenceRegions = useMemo(
+    () =>
+      collectiveRecommendedK > 0
+        ? communityClusterer.clusterAtResolution(
+            collectiveStructureInputs,
+            [],
+            collectiveRecommendedK,
+          )
+        : [],
+    [collectiveRecommendedK, collectiveStructureInputs],
+  );
+  const visibleCollectiveObservations = useMemo(
+    () => [
+      ...(showComputedCollective ? computedCollectiveObservations : []),
+      ...(showHumanCollective ? savedCollectiveObservations : []),
+      ...(showPlaceholderCollective ? collectivePersonalPlaystyleClustersFixture : []),
+    ],
     [
-      computedClusters,
-      includeComputedCollective,
-      includeFixtureCollective,
-      includeHumanCollective,
+      computedCollectiveObservations,
       savedCollectiveObservations,
+      showComputedCollective,
+      showHumanCollective,
+      showPlaceholderCollective,
     ],
   );
   const collectiveRegions = useMemo(
-    () => communityClusterer.cluster(collectiveInputs),
-    [collectiveInputs],
+    () =>
+      collectiveReferenceRegions.filter((region) =>
+        isCollectiveRegionVisible(region, {
+          placeholder: showPlaceholderCollective,
+          appComputed: showComputedCollective,
+          human: showHumanCollective,
+        }),
+      ),
+    [
+      collectiveReferenceRegions,
+      showComputedCollective,
+      showHumanCollective,
+      showPlaceholderCollective,
+    ],
   );
   const collectiveLandscape = useMemo(() => {
     return buildCollectivePlaystyleLandscapeModel({
       regions: collectiveRegions,
+      frameRegions: collectiveReferenceRegions,
       personalClusters: clusters,
+      observationClusters: visibleCollectiveObservations,
       labels: collectiveLabels,
       labelObservations: collectiveLabelObservations,
+      regionNames: communityRegionNames,
+      currentPlayerId,
     });
-  }, [clusters, collectiveLabelObservations, collectiveLabels, collectiveRegions]);
+  }, [
+    clusters,
+    collectiveLabelObservations,
+    collectiveLabels,
+    collectiveReferenceRegions,
+    collectiveRegions,
+    communityRegionNames,
+    currentPlayerId,
+    visibleCollectiveObservations,
+  ]);
 
   useEffect(() => {
     if (
@@ -305,6 +366,16 @@ export function PlaystyleProfile() {
     }
   }, [collectiveLandscape.nodes, selectedCollectiveNodeId]);
 
+  const selectedCommunityRegion = useMemo(
+    () =>
+      collectiveLandscape.nodes.find(
+        (node) =>
+          node.id === selectedCollectiveNodeId &&
+          node.type === 'community-region',
+      ),
+    [collectiveLandscape.nodes, selectedCollectiveNodeId],
+  );
+
   async function handleSave(cluster: PersonalPlaystyleCluster) {
     const name = draftNames[cluster.id] ?? cluster.name ?? '';
     const saved = await savePersonalPlaystyleClusterName(
@@ -325,6 +396,19 @@ export function PlaystyleProfile() {
           : current,
       );
       setSavedClusterId(cluster.id);
+    }
+  }
+
+  async function handleSaveCommunityRegionName(regionId: string) {
+    const node = collectiveLandscape.nodes.find((item) => item.id === regionId);
+    const name = draftRegionNames[regionId] ?? node?.label ?? '';
+    const saved = await saveCommunityRegionName(regionId, name);
+    if (saved) {
+      setDraftRegionNames((current) => ({
+        ...current,
+        [regionId]: name.trim(),
+      }));
+      setRegionNameMessage('Nom de région enregistré.');
     }
   }
 
@@ -497,7 +581,10 @@ export function PlaystyleProfile() {
               collectiveNodes: collectiveLandscape.nodes,
               heroes,
               evaluations: completeEvaluations,
-              collectiveInputs,
+              collectiveInputs: visibleCollectiveObservations,
+              collectiveLabels,
+              collectiveLabelObservations,
+              collectiveEdges: collectiveLandscape.edges,
             })
           }
         >
@@ -526,6 +613,7 @@ export function PlaystyleProfile() {
           <CollectivePlaystyleLandscape
             nodes={collectiveLandscape.nodes}
             edges={collectiveLandscape.edges}
+            observations={collectiveLandscape.observations}
             collapsed={collectiveLandscapeCollapsed}
             onToggleCollapsed={() =>
               setCollectiveLandscapeCollapsed((current) => !current)
@@ -536,36 +624,88 @@ export function PlaystyleProfile() {
               inspectionApi as InspectionPathApi<PlaystyleLandscapeInspection>
             }
           />
+          {selectedCommunityRegion ? (
+            <form
+              className="grid gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleSaveCommunityRegionName(selectedCommunityRegion.id);
+              }}
+            >
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="grid min-w-[220px] flex-1 gap-1 text-sm font-semibold text-[var(--text-primary)]">
+                  Name this collective region
+                  <input
+                    className="min-h-10 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm text-[var(--text-primary)]"
+                    value={
+                      draftRegionNames[selectedCommunityRegion.id] ??
+                      selectedCommunityRegion.label ??
+                      ''
+                    }
+                    onChange={(event) =>
+                      setDraftRegionNames((current) => ({
+                        ...current,
+                        [selectedCommunityRegion.id]: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <button
+                  className="min-h-10 rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-white"
+                  type="submit"
+                >
+                  Save region name
+                </button>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Your name appears for you first. Other players see the most
+                common community name, then nearby cluster names if nobody has
+                named the region.
+              </p>
+              {regionNameMessage ? (
+                <p className="text-sm text-[var(--text-secondary)]">
+                  {regionNameMessage}
+                </p>
+              ) : null}
+            </form>
+          ) : null}
+          {collectiveStructureInputs.length < 3 ? (
+            <p className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text-secondary)]">
+              Collective structure is still sparse. Your playstyles are shown in
+              the available collective space; placeholder examples can be shown
+              for orientation without changing that structure.
+            </p>
+          ) : null}
           <div className="flex flex-wrap items-center justify-end gap-4 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
             <span className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">
-              Collective inputs
+              Collective layers
             </span>
             <label className="inline-flex items-center gap-2">
               <input
-                checked={includeFixtureCollective}
+                checked={showPlaceholderCollective}
                 type="checkbox"
                 onChange={(event) =>
-                  setIncludeFixtureCollective(event.target.checked)
+                  setShowPlaceholderCollective(event.target.checked)
                 }
               />
-              Placeholder
+              Placeholder examples
             </label>
             <label className="inline-flex items-center gap-2">
               <input
-                checked={includeComputedCollective}
+                checked={showComputedCollective}
                 type="checkbox"
                 onChange={(event) =>
-                  setIncludeComputedCollective(event.target.checked)
+                  setShowComputedCollective(event.target.checked)
                 }
               />
               App computed
             </label>
             <label className="inline-flex items-center gap-2">
               <input
-                checked={includeHumanCollective}
+                checked={showHumanCollective}
                 type="checkbox"
                 onChange={(event) =>
-                  setIncludeHumanCollective(event.target.checked)
+                  setShowHumanCollective(event.target.checked)
                 }
               />
               Human saved
@@ -914,6 +1054,73 @@ function getResolutionOptionClass(
   return `${selectedClass} ${palette}`;
 }
 
+function isCollectiveRegionVisible(
+  region: CommunityPlaystyleRegion,
+  visibleSources: {
+    placeholder: boolean;
+    appComputed: boolean;
+    human: boolean;
+  },
+): boolean {
+  const counts = region.observationSourceCounts;
+  if (!counts) {
+    return true;
+  }
+  return (
+    (visibleSources.placeholder && counts.placeholder > 0) ||
+    (visibleSources.appComputed && counts.appComputed > 0) ||
+    (visibleSources.human && counts.human > 0)
+  );
+}
+
+function preferredObservationLabel(
+  personalClusterId: string,
+  labels: PlaystyleLabel[],
+  observations: PlaystyleLabelObservation[],
+): string | null {
+  const labelsById = new Map(labels.map((label) => [label.id, label.label]));
+  const match = observations
+    .filter((observation) => observation.personalClusterId === personalClusterId)
+    .sort((left, right) => {
+      if (left.weight !== right.weight) {
+        return right.weight - left.weight;
+      }
+      return left.labelId.localeCompare(right.labelId);
+    })[0];
+  return match ? (labelsById.get(match.labelId) ?? match.labelId) : null;
+}
+
+function observationSubtitle(cluster: PersonalPlaystyleCluster): string {
+  if (cluster.sourceConfigurationId === 'synthetic-collective-fixture-v2') {
+    return 'Placeholder observation';
+  }
+  return provenanceLabel(cluster);
+}
+
+function relatedConceptsForNode(
+  node: CollectiveLandscapeNode,
+  collectiveNodes: CollectiveLandscapeNode[],
+  collectiveEdges: CollectiveLandscapeEdge[],
+): CollectiveLandscapeNode[] {
+  return collectiveEdges
+    .filter((edge) => edge.sourceId === node.id || edge.targetId === node.id)
+    .sort((left, right) => {
+      if (left.distance !== right.distance) {
+        return left.distance - right.distance;
+      }
+      return left.id.localeCompare(right.id);
+    })
+    .slice(0, 4)
+    .map((edge) =>
+      edge.sourceId === node.id ? edge.targetId : edge.sourceId,
+    )
+    .map((id) => collectiveNodes.find((candidate) => candidate.id === id))
+    .filter(
+      (candidate): candidate is CollectiveLandscapeNode =>
+        candidate !== undefined && candidate.type === 'community-region',
+    );
+}
+
 function toLandscapeClusters(
   clusters: PersonalPlaystyleCluster[],
   heroes: { id: string; displayName: string }[],
@@ -939,22 +1146,21 @@ function renderInspectionPanel({
   heroes,
   evaluations,
   collectiveInputs,
+  collectiveLabels,
+  collectiveLabelObservations,
+  collectiveEdges,
 }: {
   item: ProfileInspectionItem;
   level: number;
   inspectionApi: InspectionPathApi<ProfileInspectionItem>;
   clusters: PersonalPlaystyleCluster[];
-  collectiveNodes: {
-    id: string;
-    label?: string;
-    type: string;
-    centroid: CompleteHeroMetricMap;
-    observationCount?: number;
-    personalClusterIds?: string[];
-  }[];
+  collectiveNodes: CollectiveLandscapeNode[];
   heroes: Hero[];
   evaluations: PlayerHeroEvaluationV2[];
   collectiveInputs: PersonalPlaystyleCluster[];
+  collectiveLabels: PlaystyleLabel[];
+  collectiveLabelObservations: PlaystyleLabelObservation[];
+  collectiveEdges: CollectiveLandscapeEdge[];
 }) {
   if (item.type === 'personal-node') {
     const cluster = clusters.find((candidate) => candidate.id === item.clusterId);
@@ -970,6 +1176,34 @@ function renderInspectionPanel({
         level={level}
         subtitle={provenanceLabel(cluster)}
         title={cluster.name ?? 'Playstyle'}
+      />
+    );
+  }
+
+  if (item.type === 'collective-observation') {
+    const cluster = collectiveInputs.find(
+      (candidate) => candidate.id === item.observationId,
+    );
+    if (!cluster) {
+      return null;
+    }
+    return (
+      <NodeInspectionPanel
+        api={inspectionApi}
+        centroid={cluster.centroid}
+        heroIds={cluster.heroIds}
+        heroes={heroes}
+        level={level}
+        subtitle={observationSubtitle(cluster)}
+        title={
+          cluster.name ??
+          preferredObservationLabel(
+            cluster.id,
+            collectiveLabels,
+            collectiveLabelObservations,
+          ) ??
+          'Collective observation'
+        }
       />
     );
   }
@@ -995,7 +1229,15 @@ function renderInspectionPanel({
         centroid={node.centroid}
         heroIds={heroIds}
         heroes={heroes}
+        labelSummaries={
+          node.type === 'community-region' ? node.labelSummaries ?? [] : []
+        }
         level={level}
+        relatedConcepts={
+          node.type === 'community-region'
+            ? relatedConceptsForNode(node, collectiveNodes, collectiveEdges)
+            : []
+        }
         subtitle={
           node.type === 'personal-playstyle'
             ? 'Mine'
@@ -1081,7 +1323,9 @@ function NodeInspectionPanel({
   centroid,
   heroIds,
   heroes,
+  labelSummaries = [],
   level,
+  relatedConcepts = [],
   subtitle,
   title,
 }: {
@@ -1089,10 +1333,16 @@ function NodeInspectionPanel({
   centroid: CompleteHeroMetricMap;
   heroIds: string[];
   heroes: Hero[];
+  labelSummaries?: { label: string; weight: number }[];
   level: number;
+  relatedConcepts?: CollectiveLandscapeNode[];
   subtitle: string;
   title: string;
 }) {
+  const totalLabelWeight = labelSummaries.reduce(
+    (sum, label) => sum + label.weight,
+    0,
+  );
   return (
     <div className="grid gap-3">
       <div>
@@ -1137,6 +1387,49 @@ function NodeInspectionPanel({
           </div>
         )}
       </div>
+      {labelSummaries.length > 0 ? (
+        <div className="grid gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+            Common labels
+          </p>
+          <div className="grid gap-1 text-sm text-[var(--text-secondary)]">
+            {labelSummaries.slice(0, 4).map((label) => (
+              <div
+                key={label.label}
+                className="flex items-center justify-between gap-3 rounded border border-[var(--border)] px-2 py-1"
+              >
+                <span>{label.label}</span>
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {Math.round((label.weight / totalLabelWeight) * 100)}%
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+      {relatedConcepts.length > 0 ? (
+        <div className="grid gap-2">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+            Related concepts
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {relatedConcepts.map((concept) => (
+              <button
+                key={concept.id}
+                className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1 text-xs font-semibold text-[var(--text-primary)]"
+                type="button"
+                {...api.triggerProps(level + 1, {
+                  id: `collective-node-${concept.id}`,
+                  type: 'collective-node',
+                  nodeId: concept.id,
+                })}
+              >
+                {concept.label ?? 'Collective region'}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

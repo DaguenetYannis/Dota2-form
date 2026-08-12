@@ -42,6 +42,10 @@ import {
   SavePersonalPlaystyleClusterName,
 } from '@/application/use-cases/personal-playstyle-use-cases';
 import {
+  ListCommunityRegionNames,
+  SaveCommunityRegionName,
+} from '@/application/use-cases/community-region-name-use-cases';
+import {
   ListPlaystyleCorrections,
   RecordPlaystyleCorrection,
   type RecordPlaystyleCorrectionInput,
@@ -76,6 +80,7 @@ import type {
 } from '@/domain/entities/player-hero-matchup';
 import type { PlayerPreferences } from '@/domain/entities/player-preferences';
 import type { PersonalPlaystyleCluster } from '@/domain/entities/personal-playstyle-cluster';
+import type { CommunityRegionName } from '@/domain/entities/community-region-name';
 import type { PlaystyleCorrection } from '@/domain/entities/playstyle-correction';
 import { DomainValidationError } from '@/domain/validation/validation-error';
 import { isoClock } from '@/application/services/clock';
@@ -94,6 +99,7 @@ interface AppDataSnapshot {
   heroEvaluations: PlayerHeroEvaluation[];
   heroMatchups: PlayerHeroMatchup[];
   personalPlaystyleClusters: PersonalPlaystyleCluster[];
+  communityRegionNames: CommunityRegionName[];
   playstyleCorrections: PlaystyleCorrection[];
   heroes: Hero[];
 }
@@ -107,6 +113,7 @@ interface AppStateValue {
   heroEvaluations: PlayerHeroEvaluation[];
   heroMatchups: PlayerHeroMatchup[];
   personalPlaystyleClusters: PersonalPlaystyleCluster[];
+  communityRegionNames: CommunityRegionName[];
   playstyleCorrections: PlaystyleCorrection[];
   heroes: typeof heroFixture;
   error: string | null;
@@ -162,6 +169,7 @@ interface AppStateValue {
     cluster: PersonalPlaystyleCluster,
     name: string,
   ): Promise<boolean>;
+  saveCommunityRegionName(regionId: string, name: string): Promise<boolean>;
   snapshot(): Promise<AppDataSnapshot>;
 }
 
@@ -194,6 +202,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [heroMatchups, setHeroMatchups] = useState<PlayerHeroMatchup[]>([]);
   const [personalPlaystyleClusters, setPersonalPlaystyleClusters] = useState<
     PersonalPlaystyleCluster[]
+  >([]);
+  const [communityRegionNames, setCommunityRegionNames] = useState<
+    CommunityRegionName[]
   >([]);
   const [playstyleCorrections, setPlaystyleCorrections] = useState<
     PlaystyleCorrection[]
@@ -259,6 +270,14 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     [repositories.personalPlaystyleClusters],
   );
 
+  const refreshCommunityRegionNames = useCallback(async () => {
+    setCommunityRegionNames(
+      await new ListCommunityRegionNames(
+        repositories.communityRegionNames,
+      ).execute(),
+    );
+  }, [repositories.communityRegionNames]);
+
   const refreshPlaystyleCorrections = useCallback(
     async (playerId: string) => {
       setPlaystyleCorrections(
@@ -300,6 +319,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       heroEvaluations,
       heroMatchups,
       personalPlaystyleClusters,
+      communityRegionNames,
       playstyleCorrections,
       heroes: heroFixture,
       error,
@@ -333,6 +353,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
             await refreshHeroEvaluations(existing.id);
             await refreshHeroMatchups(existing.id);
             await refreshPersonalPlaystyleClusters(existing.id);
+            await refreshCommunityRegionNames();
             await refreshPlaystyleCorrections(existing.id);
             return existing;
           }
@@ -366,6 +387,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           await refreshHeroEvaluations(result.player.id);
           await refreshHeroMatchups(result.player.id);
           await refreshPersonalPlaystyleClusters(result.player.id);
+          await refreshCommunityRegionNames();
           await refreshPlaystyleCorrections(result.player.id);
           return result.player;
         });
@@ -415,6 +437,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           await refreshHeroEvaluations(result.player.id);
           await refreshHeroMatchups(result.player.id);
           await refreshPersonalPlaystyleClusters(result.player.id);
+          await refreshCommunityRegionNames();
           await refreshPlaystyleCorrections(result.player.id);
           return true;
         });
@@ -751,6 +774,28 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         });
         return Boolean(result);
       },
+      async saveCommunityRegionName(regionId, name) {
+        if (!currentPlayer) {
+          return false;
+        }
+        const result = await capture(async () => {
+          const saved = await new SaveCommunityRegionName(
+            repositories.communityRegionNames,
+            isoClock,
+          ).execute({
+            playerId: currentPlayer.id,
+            regionId,
+            name,
+          });
+          setCommunityRegionNames((items) => [
+            ...items.filter((item) => item.id !== saved.id),
+            saved,
+          ]);
+          await refreshCommunityRegionNames();
+          return true;
+        });
+        return Boolean(result);
+      },
       async snapshot() {
         return {
           players: await repositories.players.list(),
@@ -762,6 +807,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           heroMatchups: await repositories.heroMatchups.list(),
           personalPlaystyleClusters:
             await repositories.personalPlaystyleClusters.list(),
+          communityRegionNames: await repositories.communityRegionNames.list(),
           playstyleCorrections: await repositories.playstyleCorrections.list(),
           heroes: await repositories.heroes.list(),
         };
@@ -775,6 +821,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       heroEvaluations,
       heroMatchups,
       personalPlaystyleClusters,
+      communityRegionNames,
       playstyleCorrections,
       heroCategories,
       heroPool,
@@ -784,6 +831,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       refreshHeroPool,
       refreshHeroMatchups,
       refreshPersonalPlaystyleClusters,
+      refreshCommunityRegionNames,
       refreshPlaystyleCorrections,
       repositories,
     ],

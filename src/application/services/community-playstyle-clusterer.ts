@@ -14,12 +14,18 @@ export interface CommunityPlaystyleClusterer {
     personalClusters: PersonalPlaystyleCluster[],
     previousRegions?: CommunityPlaystyleRegion[],
   ): CommunityPlaystyleRegion[];
+  clusterAtResolution(
+    personalClusters: PersonalPlaystyleCluster[],
+    previousRegions: CommunityPlaystyleRegion[],
+    regionCount: number,
+  ): CommunityPlaystyleRegion[];
 }
 
 interface CollectiveVector {
   personalClusterId: string;
   centroid: CompleteHeroMetricMap;
   provenance: 'computed' | 'human';
+  source: 'placeholder' | 'appComputed' | 'human';
 }
 
 interface DendrogramRegion {
@@ -29,6 +35,11 @@ interface DendrogramRegion {
   centroid: CompleteHeroMetricMap;
   observationProvenanceCounts: {
     computed: number;
+    human: number;
+  };
+  observationSourceCounts: {
+    placeholder: number;
+    appComputed: number;
     human: number;
   };
 }
@@ -90,6 +101,23 @@ export class AgglomerativeCommunityPlaystyleClusterer
       (left, right) => left.id.localeCompare(right.id),
     );
   }
+
+  clusterAtResolution(
+    personalClusters: PersonalPlaystyleCluster[],
+    previousRegions: CommunityPlaystyleRegion[] = [],
+    regionCount: number,
+  ): CommunityPlaystyleRegion[] {
+    const vectors = toSortedCollectiveVectors(personalClusters);
+    if (vectors.length === 0) {
+      return [];
+    }
+
+    const dendrogram = buildAgglomerativeDendrogram(vectors);
+    const drafts = cutDendrogramAtRegionCount(dendrogram, regionCount);
+    return matchStableRegionIdentities(drafts, previousRegions).sort(
+      (left, right) => left.id.localeCompare(right.id),
+    );
+  }
 }
 
 export function explainCommunityPlaystyleClustering(
@@ -132,6 +160,16 @@ function cutDendrogram(steps: MergeStep[]): DendrogramRegion[] {
   const leafCount = steps[0]?.regions.length ?? 0;
   const regionCount = chooseBestCutCandidate(steps).k;
   return steps[leafCount - regionCount].regions;
+}
+
+function cutDendrogramAtRegionCount(
+  steps: MergeStep[],
+  regionCount: number,
+): DendrogramRegion[] {
+  const leafCount = steps[0]?.regions.length ?? 0;
+  const maxK = Math.min(maxCandidateRegionCount, leafCount);
+  const safeRegionCount = Math.max(1, Math.min(maxK, Math.round(regionCount)));
+  return steps[leafCount - safeRegionCount].regions;
 }
 
 function chooseBestCutCandidate(
@@ -290,6 +328,7 @@ function toSortedCollectiveVectors(
       provenance: isHumanAuthoredCluster(cluster)
         ? ('human' as const)
         : ('computed' as const),
+      source: observationSource(cluster),
     }))
     .sort((left, right) =>
       left.personalClusterId.localeCompare(right.personalClusterId),
@@ -305,6 +344,11 @@ function toSingletonRegion(vector: CollectiveVector): DendrogramRegion {
     observationProvenanceCounts: {
       computed: vector.provenance === 'computed' ? 1 : 0,
       human: vector.provenance === 'human' ? 1 : 0,
+    },
+    observationSourceCounts: {
+      placeholder: vector.source === 'placeholder' ? 1 : 0,
+      appComputed: vector.source === 'appComputed' ? 1 : 0,
+      human: vector.source === 'human' ? 1 : 0,
     },
   };
 }
@@ -383,6 +427,17 @@ function mergeRegions(
         left.observationProvenanceCounts.human +
         right.observationProvenanceCounts.human,
     },
+    observationSourceCounts: {
+      placeholder:
+        left.observationSourceCounts.placeholder +
+        right.observationSourceCounts.placeholder,
+      appComputed:
+        left.observationSourceCounts.appComputed +
+        right.observationSourceCounts.appComputed,
+      human:
+        left.observationSourceCounts.human +
+        right.observationSourceCounts.human,
+    },
   };
 }
 
@@ -403,6 +458,9 @@ function matchStableRegionIdentities(
       observationCount: draft.personalClusterIds.length,
       observationProvenanceCounts: {
         ...draft.observationProvenanceCounts,
+      },
+      observationSourceCounts: {
+        ...draft.observationSourceCounts,
       },
     };
   });
@@ -536,6 +594,7 @@ function cloneRegions(regions: DendrogramRegion[]): DendrogramRegion[] {
     vectors: region.vectors.map((vector) => ({ ...vector })),
     centroid: { ...region.centroid },
     observationProvenanceCounts: { ...region.observationProvenanceCounts },
+    observationSourceCounts: { ...region.observationSourceCounts },
   }));
 }
 
@@ -545,4 +604,13 @@ function isHumanAuthoredCluster(cluster: PersonalPlaystyleCluster): boolean {
     cluster.provenance === 'manual-edited' ||
     cluster.membershipSource === 'manual'
   );
+}
+
+function observationSource(
+  cluster: PersonalPlaystyleCluster,
+): CollectiveVector['source'] {
+  if (cluster.sourceConfigurationId === 'synthetic-collective-fixture-v2') {
+    return 'placeholder';
+  }
+  return isHumanAuthoredCluster(cluster) ? 'human' : 'appComputed';
 }

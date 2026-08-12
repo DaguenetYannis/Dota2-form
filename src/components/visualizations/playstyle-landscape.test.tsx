@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
@@ -175,6 +175,54 @@ describe('CollectivePlaystyleLandscape', () => {
     await user.click(screen.getByRole('button', { name: /select save/i }));
 
     expect(handleSelect).toHaveBeenCalledWith('region-a');
+  });
+
+  it('renders placeholder observations as background dots', () => {
+    const inspect = vi.fn();
+    render(
+      <CollectivePlaystyleLandscape
+        nodes={[collectiveNode('region-a', 'community-region', 'Save', 90, 120)]}
+        edges={[]}
+        observations={[
+          {
+            id: 'fixture-save-dot',
+            centroid: metrics({ save: 5 }),
+            x: 96,
+            y: 124,
+            source: 'placeholder',
+          },
+        ]}
+        selectedNodeId={null}
+        onSelectNode={vi.fn()}
+        inspection={{
+          closeFrom: vi.fn(),
+          inspect,
+          triggerProps: (level, item) => ({
+            onFocus: () => inspect(level, item, { x: 0, y: 0 }),
+            onKeyDown: vi.fn(),
+            onMouseEnter: vi.fn(),
+            onMouseLeave: vi.fn(),
+          }),
+        }}
+      />,
+    );
+
+    const dot = screen.getByRole('button', {
+      name: /placeholder observation fixture-save-dot/i,
+    });
+    expect(dot).toBeInTheDocument();
+
+    fireEvent.focus(dot);
+
+    expect(inspect).toHaveBeenCalledWith(
+      0,
+      {
+        id: 'collective-observation-fixture-save-dot',
+        type: 'collective-observation',
+        observationId: 'fixture-save-dot',
+      },
+      { x: 0, y: 0 },
+    );
   });
 
   it('collapses and expands collective landscape without losing selection', async () => {

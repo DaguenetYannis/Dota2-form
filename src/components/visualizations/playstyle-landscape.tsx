@@ -5,6 +5,7 @@ import type { InspectionPathApi } from '@/components/inspection-path';
 import type {
   CollectiveLandscapeEdge,
   CollectiveLandscapeNode,
+  CollectiveLandscapeObservationPoint,
 } from '@/application/services/playstyle-landscape-builder';
 import { neighborhoodNodeIds } from '@/application/services/playstyle-landscape-builder';
 
@@ -41,8 +42,9 @@ const viewBoxPadding = 58;
 const nodeRadius = 18;
 const edgeDistanceQuantile = 0.55;
 const collectiveViewBoxSize = 520;
-const regionRadius = 15;
-const personalRadius = 9;
+const regionRadius = 13;
+const personalRadius = 18;
+const localObservationDistance = 4.2;
 
 export type PlaystyleLandscapeInspection =
   | {
@@ -61,6 +63,11 @@ export type PlaystyleLandscapeInspection =
       id: string;
       type: 'collective-node';
       nodeId: string;
+    }
+  | {
+      id: string;
+      type: 'collective-observation';
+      observationId: string;
     }
   | {
       id: string;
@@ -223,6 +230,7 @@ export function PlaystyleLandscape({
 export function CollectivePlaystyleLandscape({
   nodes,
   edges,
+  observations = [],
   collapsed = false,
   onToggleCollapsed,
   selectedNodeId,
@@ -231,14 +239,21 @@ export function CollectivePlaystyleLandscape({
 }: {
   nodes: CollectiveLandscapeNode[];
   edges: CollectiveLandscapeEdge[];
+  observations?: CollectiveLandscapeObservationPoint[];
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
   selectedNodeId: string | null;
   onSelectNode: (nodeId: string) => void;
   inspection?: InspectionPathApi<PlaystyleLandscapeInspection>;
 }) {
-  const neighborhood = neighborhoodNodeIds({ nodes, edges }, selectedNodeId);
+  const neighborhood = neighborhoodNodeIds(
+    { nodes, edges, observations },
+    selectedNodeId,
+  );
   const hasSelection = Boolean(selectedNodeId);
+  const selectedNode = selectedNodeId
+    ? nodes.find((node) => node.id === selectedNodeId) ?? null
+    : null;
 
   return (
     <section className="grid gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-panel)]">
@@ -248,7 +263,7 @@ export function CollectivePlaystyleLandscape({
             Collective Playstyle Landscape
           </h3>
           <p className="text-sm text-[var(--text-secondary)]">
-            Community regions with your current playstyles overlaid.
+            Your playstyles among collective evidence and nearby concepts.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -258,8 +273,12 @@ export function CollectivePlaystyleLandscape({
               Mixed region
             </span>
             <span className="inline-flex items-center gap-1">
+              <span className="h-3 w-3 rounded-full border border-[rgba(255,255,255,0.7)] bg-[rgba(156,168,184,0.35)]" />
+              Placeholder examples
+            </span>
+            <span className="inline-flex items-center gap-1">
               <span className="h-3 w-3 rounded-full border border-[rgba(255,255,255,0.7)] bg-[rgba(185,192,201,0.62)]" />
-              Computed
+              App
             </span>
             <span className="inline-flex items-center gap-1">
               <span className="h-3 w-3 rounded-full border border-[rgba(255,255,255,0.7)] bg-[rgba(95,180,170,0.72)]" />
@@ -297,6 +316,53 @@ export function CollectivePlaystyleLandscape({
           x="0"
           y="0"
         />
+        {nodes
+          .filter((node) => node.type === 'community-region')
+          .map((node) => {
+            const emphasized = !hasSelection || neighborhood.has(node.id);
+            return (
+              <circle
+                key={`zone-${node.id}`}
+                aria-hidden="true"
+                cx={node.x}
+                cy={node.y}
+                fill={collectiveRegionFill(node)}
+                opacity={(node.zoneOpacity ?? 0.08) * (emphasized ? 1 : 0.35)}
+                r={node.zoneRadius ?? 34}
+                stroke={collectiveRegionFill(node)}
+                strokeOpacity={emphasized ? 0.18 : 0.06}
+                strokeWidth="2"
+              />
+            );
+          })}
+        {observations.map((observation) => (
+          <g
+            key={observation.id}
+            aria-label={`${observation.source} observation ${observation.id}`}
+            opacity={observationOpacity(observation, selectedNode)}
+            role="button"
+            tabIndex={0}
+            {...inspection?.triggerProps(0, {
+              id: `collective-observation-${observation.id}`,
+              type: 'collective-observation',
+              observationId: observation.id,
+            })}
+          >
+            <circle
+              cx={observation.x}
+              cy={observation.y}
+              fill="transparent"
+              r="10"
+            />
+            <circle
+              cx={observation.x}
+              cy={observation.y}
+              fill={collectiveObservationFill(observation)}
+              pointerEvents="none"
+              r="3"
+            />
+          </g>
+        ))}
         {edges.map((edge) => {
           const source = nodes.find((node) => node.id === edge.sourceId);
           const target = nodes.find((node) => node.id === edge.targetId);
@@ -333,8 +399,10 @@ export function CollectivePlaystyleLandscape({
               />
               <line
                 pointerEvents="none"
-                stroke="rgba(185,192,201,0.45)"
-                strokeWidth={1 + edge.similarity * 3.5}
+                stroke="rgba(185,192,201,0.22)"
+                strokeLinecap="round"
+                strokeOpacity={0.14 + edge.similarity * 0.46}
+                strokeWidth={0.7 + edge.similarity * 2.2}
                 x1={source.x}
                 x2={target.x}
                 y1={source.y}
@@ -382,16 +450,16 @@ export function CollectivePlaystyleLandscape({
                         ? 'rgba(255,255,255,0.92)'
                         : 'rgba(255,255,255,0.68)'
                   }
-                  strokeWidth={selected ? 3 : isPersonal ? 2.5 : 1.5}
+                  strokeWidth={selected ? 3.5 : isPersonal ? 3 : 1.5}
                 />
                 {isPersonal ? (
                   <circle
                     cx={node.x}
                     cy={node.y}
                     fill="none"
-                    r={selected ? radius + 9 : radius + 5}
-                    stroke="rgba(240,127,104,0.35)"
-                    strokeWidth="2"
+                    r={selected ? radius + 10 : radius + 6}
+                    stroke="rgba(240,127,104,0.42)"
+                    strokeWidth="2.5"
                   />
                 ) : null}
                 <title>
@@ -406,7 +474,7 @@ export function CollectivePlaystyleLandscape({
               {node.label ? (
                 <text
                   fill="rgba(245,239,231,0.92)"
-                  fontSize={isPersonal ? 11 : 12}
+                  fontSize={isPersonal ? 12 : 11}
                   fontWeight={isPersonal ? 700 : 600}
                   textAnchor="middle"
                   x={node.x}
@@ -425,6 +493,24 @@ export function CollectivePlaystyleLandscape({
 }
 
 function collectiveRegionFill(node: CollectiveLandscapeNode): string {
+  const sourceCounts = node.observationSourceCounts;
+  if (sourceCounts) {
+    const visibleSources = [
+      sourceCounts.placeholder > 0,
+      sourceCounts.appComputed > 0,
+      sourceCounts.human > 0,
+    ].filter(Boolean).length;
+    if (visibleSources > 1) {
+      return 'rgba(216,180,90,0.62)';
+    }
+    if (sourceCounts.human > 0) {
+      return 'rgba(95,180,170,0.72)';
+    }
+    if (sourceCounts.appComputed > 0) {
+      return 'rgba(185,192,201,0.62)';
+    }
+    return 'rgba(156,168,184,0.35)';
+  }
   const counts = node.observationProvenanceCounts;
   if (!counts || (counts.computed > 0 && counts.human > 0)) {
     return 'rgba(216,180,90,0.62)';
@@ -433,6 +519,31 @@ function collectiveRegionFill(node: CollectiveLandscapeNode): string {
     return 'rgba(95,180,170,0.72)';
   }
   return 'rgba(185,192,201,0.62)';
+}
+
+function collectiveObservationFill(
+  observation: CollectiveLandscapeObservationPoint,
+): string {
+  if (observation.source === 'human') {
+    return 'rgba(95,180,170,0.62)';
+  }
+  if (observation.source === 'appComputed') {
+    return 'rgba(185,192,201,0.52)';
+  }
+  return 'rgba(156,168,184,0.42)';
+}
+
+function observationOpacity(
+  observation: CollectiveLandscapeObservationPoint,
+  selectedNode: CollectiveLandscapeNode | null,
+): number {
+  if (!selectedNode) {
+    return 0.42;
+  }
+  return centroidDistance(observation.centroid, selectedNode.centroid) <=
+    localObservationDistance
+    ? 0.46
+    : 0.12;
 }
 
 function provenanceTitle(node: CollectiveLandscapeNode): string {

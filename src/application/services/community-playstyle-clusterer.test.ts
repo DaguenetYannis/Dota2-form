@@ -72,6 +72,36 @@ describe('AgglomerativeCommunityPlaystyleClusterer', () => {
       computed: 1,
       human: 1,
     });
+    expect(regions[0].observationSourceCounts).toEqual({
+      placeholder: 0,
+      appComputed: 1,
+      human: 1,
+    });
+  });
+
+  it('tracks placeholder fixture observations separately from app-computed ones', () => {
+    const regions = new AgglomerativeCommunityPlaystyleClusterer().cluster([
+      {
+        ...cluster('fixture-player-1', 'fixture-a', metrics({ save: 5 })),
+        sourceConfigurationId: 'synthetic-collective-fixture-v2',
+      },
+      {
+        ...cluster('p1', 'computed-a', metrics({ save: 5 })),
+        membershipSource: 'computed',
+        provenance: 'computed',
+      },
+    ]);
+
+    expect(regions).toHaveLength(1);
+    expect(regions[0].observationProvenanceCounts).toEqual({
+      computed: 2,
+      human: 0,
+    });
+    expect(regions[0].observationSourceCounts).toEqual({
+      placeholder: 1,
+      appComputed: 1,
+      human: 0,
+    });
   });
 
   it('preserves stable region IDs through small observation changes', () => {

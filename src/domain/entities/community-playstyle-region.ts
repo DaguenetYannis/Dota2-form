@@ -9,6 +9,11 @@ export interface CommunityPlaystyleRegion {
     computed: number;
     human: number;
   };
+  observationSourceCounts?: {
+    placeholder: number;
+    appComputed: number;
+    human: number;
+  };
 }
 
 export interface PlaystyleLabel {
