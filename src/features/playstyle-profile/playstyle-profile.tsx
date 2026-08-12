@@ -598,119 +598,6 @@ export function PlaystyleProfile() {
             recommendedRanks={recommendedRanks}
             onChange={setSelectedK}
           />
-          <PlaystyleLandscape
-            clusters={landscapeClusters}
-            collapsed={personalLandscapeCollapsed}
-            onToggleCollapsed={() =>
-              setPersonalLandscapeCollapsed((current) => !current)
-            }
-            selectedClusterId={selectedClusterId}
-            onSelectCluster={setSelectedClusterId}
-            inspection={
-              inspectionApi as InspectionPathApi<PlaystyleLandscapeInspection>
-            }
-          />
-          <CollectivePlaystyleLandscape
-            nodes={collectiveLandscape.nodes}
-            edges={collectiveLandscape.edges}
-            observations={collectiveLandscape.observations}
-            collapsed={collectiveLandscapeCollapsed}
-            onToggleCollapsed={() =>
-              setCollectiveLandscapeCollapsed((current) => !current)
-            }
-            selectedNodeId={selectedCollectiveNodeId}
-            onSelectNode={setSelectedCollectiveNodeId}
-            inspection={
-              inspectionApi as InspectionPathApi<PlaystyleLandscapeInspection>
-            }
-          />
-          {selectedCommunityRegion ? (
-            <form
-              className="grid gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
-              onSubmit={(event) => {
-                event.preventDefault();
-                void handleSaveCommunityRegionName(selectedCommunityRegion.id);
-              }}
-            >
-              <div className="flex flex-wrap items-end gap-3">
-                <label className="grid min-w-[220px] flex-1 gap-1 text-sm font-semibold text-[var(--text-primary)]">
-                  Name this collective region
-                  <input
-                    className="min-h-10 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm text-[var(--text-primary)]"
-                    value={
-                      draftRegionNames[selectedCommunityRegion.id] ??
-                      selectedCommunityRegion.label ??
-                      ''
-                    }
-                    onChange={(event) =>
-                      setDraftRegionNames((current) => ({
-                        ...current,
-                        [selectedCommunityRegion.id]: event.target.value,
-                      }))
-                    }
-                  />
-                </label>
-                <button
-                  className="min-h-10 rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-white"
-                  type="submit"
-                >
-                  Save region name
-                </button>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Your name appears for you first. Other players see the most
-                common community name, then nearby cluster names if nobody has
-                named the region.
-              </p>
-              {regionNameMessage ? (
-                <p className="text-sm text-[var(--text-secondary)]">
-                  {regionNameMessage}
-                </p>
-              ) : null}
-            </form>
-          ) : null}
-          {collectiveStructureInputs.length < 3 ? (
-            <p className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text-secondary)]">
-              Collective structure is still sparse. Your playstyles are shown in
-              the available collective space; placeholder examples can be shown
-              for orientation without changing that structure.
-            </p>
-          ) : null}
-          <div className="flex flex-wrap items-center justify-end gap-4 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
-            <span className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">
-              Collective layers
-            </span>
-            <label className="inline-flex items-center gap-2">
-              <input
-                checked={showPlaceholderCollective}
-                type="checkbox"
-                onChange={(event) =>
-                  setShowPlaceholderCollective(event.target.checked)
-                }
-              />
-              Placeholder examples
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input
-                checked={showComputedCollective}
-                type="checkbox"
-                onChange={(event) =>
-                  setShowComputedCollective(event.target.checked)
-                }
-              />
-              App computed
-            </label>
-            <label className="inline-flex items-center gap-2">
-              <input
-                checked={showHumanCollective}
-                type="checkbox"
-                onChange={(event) =>
-                  setShowHumanCollective(event.target.checked)
-                }
-              />
-              Human saved
-            </label>
-          </div>
           <CollapsiblePanel title="Manual playstyle editing" headingLevel={3}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <label className="inline-flex items-center gap-2 text-sm font-semibold text-[var(--text-primary)]">
@@ -929,6 +816,119 @@ export function PlaystyleProfile() {
                 </article>
               );
             })}
+          </div>
+          <PlaystyleLandscape
+            clusters={landscapeClusters}
+            collapsed={personalLandscapeCollapsed}
+            onToggleCollapsed={() =>
+              setPersonalLandscapeCollapsed((current) => !current)
+            }
+            selectedClusterId={selectedClusterId}
+            onSelectCluster={setSelectedClusterId}
+            inspection={
+              inspectionApi as InspectionPathApi<PlaystyleLandscapeInspection>
+            }
+          />
+          <CollectivePlaystyleLandscape
+            nodes={collectiveLandscape.nodes}
+            edges={collectiveLandscape.edges}
+            observations={collectiveLandscape.observations}
+            collapsed={collectiveLandscapeCollapsed}
+            onToggleCollapsed={() =>
+              setCollectiveLandscapeCollapsed((current) => !current)
+            }
+            selectedNodeId={selectedCollectiveNodeId}
+            onSelectNode={setSelectedCollectiveNodeId}
+            inspection={
+              inspectionApi as InspectionPathApi<PlaystyleLandscapeInspection>
+            }
+          />
+          {selectedCommunityRegion ? (
+            <form
+              className="grid gap-3 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void handleSaveCommunityRegionName(selectedCommunityRegion.id);
+              }}
+            >
+              <div className="flex flex-wrap items-end gap-3">
+                <label className="grid min-w-[220px] flex-1 gap-1 text-sm font-semibold text-[var(--text-primary)]">
+                  Name this collective region
+                  <input
+                    className="min-h-10 rounded-md border border-[var(--border)] bg-[var(--background)] px-3 text-sm text-[var(--text-primary)]"
+                    value={
+                      draftRegionNames[selectedCommunityRegion.id] ??
+                      selectedCommunityRegion.label ??
+                      ''
+                    }
+                    onChange={(event) =>
+                      setDraftRegionNames((current) => ({
+                        ...current,
+                        [selectedCommunityRegion.id]: event.target.value,
+                      }))
+                    }
+                  />
+                </label>
+                <button
+                  className="min-h-10 rounded-md bg-[var(--accent)] px-4 text-sm font-semibold text-white"
+                  type="submit"
+                >
+                  Save region name
+                </button>
+              </div>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Your name appears for you first. Other players see the most
+                common community name, then nearby cluster names if nobody has
+                named the region.
+              </p>
+              {regionNameMessage ? (
+                <p className="text-sm text-[var(--text-secondary)]">
+                  {regionNameMessage}
+                </p>
+              ) : null}
+            </form>
+          ) : null}
+          {collectiveStructureInputs.length < 3 ? (
+            <p className="rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm text-[var(--text-secondary)]">
+              Collective structure is still sparse. Your playstyles are shown in
+              the available collective space; placeholder examples can be shown
+              for orientation without changing that structure.
+            </p>
+          ) : null}
+          <div className="flex flex-wrap items-center justify-end gap-4 rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-sm font-semibold text-[var(--text-primary)]">
+            <span className="text-xs uppercase tracking-wide text-[var(--text-secondary)]">
+              Collective layers
+            </span>
+            <label className="inline-flex items-center gap-2">
+              <input
+                checked={showPlaceholderCollective}
+                type="checkbox"
+                onChange={(event) =>
+                  setShowPlaceholderCollective(event.target.checked)
+                }
+              />
+              Placeholder examples
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input
+                checked={showComputedCollective}
+                type="checkbox"
+                onChange={(event) =>
+                  setShowComputedCollective(event.target.checked)
+                }
+              />
+              App computed
+            </label>
+            <label className="inline-flex items-center gap-2">
+              <input
+                checked={showHumanCollective}
+                type="checkbox"
+                onChange={(event) =>
+                  setShowHumanCollective(event.target.checked)
+                }
+              />
+              Human saved
+            </label>
           </div>
         </>
           )}
