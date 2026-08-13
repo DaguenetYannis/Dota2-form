@@ -134,6 +134,9 @@ export function PlaystyleProfile() {
   const [membershipMessage, setMembershipMessage] = useState<string | null>(
     null,
   );
+  const [resolutionMessage, setResolutionMessage] = useState<string | null>(
+    null,
+  );
   const [draftOriginalK, setDraftOriginalK] = useState<number | null>(null);
   const [showPlaceholderCollective, setShowPlaceholderCollective] =
     useState(false);
@@ -167,7 +170,7 @@ export function PlaystyleProfile() {
     }
     return personalPlaystyleClusters
       .filter((cluster) => cluster.playerId === currentPlayer.id)
-      .filter((cluster) => Boolean(cluster.name?.trim()));
+      .sort((left, right) => left.id.localeCompare(right.id));
   }, [currentPlayer, personalPlaystyleClusters]);
   const playerSavedResolutionK =
     playerSavedClusters.length > 0 ? playerSavedClusters.length : 0;
@@ -238,6 +241,12 @@ export function PlaystyleProfile() {
       ),
     [baseClusters, draftClusters, savedNameOverrides],
   );
+  const isActiveResolutionLocked =
+    clusters.length > 0 &&
+    playerSavedClusters.length === activeK &&
+    clusters.every((cluster) =>
+      playerSavedClusters.some((saved) => saved.id === cluster.id),
+    );
   const landscapeClusters = useMemo(
     () => toLandscapeClusters(clusters, heroes),
     [clusters, heroes],
@@ -397,6 +406,33 @@ export function PlaystyleProfile() {
       );
       setSavedClusterId(cluster.id);
     }
+  }
+
+  async function handleLockResolution() {
+    if (clusters.length === 0) {
+      return;
+    }
+    if (clusters.some((cluster) => cluster.heroIds.length === 0)) {
+      setResolutionMessage('Cannot lock a resolution with an empty playstyle.');
+      return;
+    }
+    for (const cluster of clusters) {
+      await savePersonalPlaystyleClusterName(
+        {
+          ...cluster,
+          membershipSource: cluster.membershipSource ?? 'computed',
+          provenance: cluster.provenance ?? 'computed',
+          sourceConfigurationId:
+            cluster.sourceConfigurationId ??
+            `locked-${cluster.playerId}-${clusters.length}`,
+        },
+        draftNames[cluster.id] ?? cluster.name ?? '',
+      );
+    }
+    setSelectedK(clusters.length);
+    setResolutionMessage(
+      `${clusters.length} playstyle${clusters.length > 1 ? 's' : ''} locked.`,
+    );
   }
 
   async function handleSaveCommunityRegionName(regionId: string) {
@@ -596,7 +632,13 @@ export function PlaystyleProfile() {
             maxK={maxK}
             recommendedK={recommendedK}
             recommendedRanks={recommendedRanks}
-            onChange={setSelectedK}
+            locked={isActiveResolutionLocked}
+            message={resolutionMessage}
+            onChange={(value) => {
+              setResolutionMessage(null);
+              setSelectedK(value);
+            }}
+            onLock={handleLockResolution}
           />
           <CollapsiblePanel title="Manual playstyle editing" headingLevel={3}>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -941,17 +983,23 @@ export function PlaystyleProfile() {
 function PlaystyleResolutionControl({
   activeK,
   candidates,
+  locked,
   maxK,
+  message,
   recommendedK,
   recommendedRanks,
   onChange,
+  onLock,
 }: {
   activeK: number;
   candidates: AgglomerativeCutCandidateScore[];
+  locked: boolean;
   maxK: number;
+  message: string | null;
   recommendedK: number;
   recommendedRanks: Map<number, RecommendationRank>;
   onChange: (value: number) => void;
+  onLock: () => void;
 }) {
   const candidateOptions = Array.from(
     { length: Math.max(1, maxK) },
@@ -960,11 +1008,26 @@ function PlaystyleResolutionControl({
   return (
     <CollapsiblePanel
       actions={
-        <span className="rounded border border-[var(--border)] px-2 py-1 text-xs text-[var(--text-secondary)]">
-          Broad to detailed
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="rounded border border-[var(--border)] px-2 py-1 text-xs text-[var(--text-secondary)]">
+            Broad to detailed
+          </span>
+          <button
+            aria-label={
+              locked
+                ? `Resolution ${activeK} locked`
+                : `Lock resolution ${activeK}`
+            }
+            className="rounded border border-[var(--border)] px-2 py-1 text-xs font-semibold text-[var(--text-primary)] disabled:opacity-60"
+            disabled={locked}
+            type="button"
+            onClick={onLock}
+          >
+            {locked ? 'Locked' : 'Lock'}
+          </button>
         </span>
       }
-      description={`${activeK} playstyle${activeK > 1 ? 's' : ''}. Recommended: ${recommendedK}.`}
+      description={`${activeK} playstyle${activeK > 1 ? 's' : ''}. Recommended: ${recommendedK}.${locked ? ' Locked for your profile.' : ''}`}
       headingLevel={3}
       title="Playstyle resolution"
     >
@@ -1000,6 +1063,9 @@ function PlaystyleResolutionControl({
           );
         })}
       </div>
+      {message ? (
+        <p className="text-sm text-[var(--text-secondary)]">{message}</p>
+      ) : null}
     </CollapsiblePanel>
   );
 }

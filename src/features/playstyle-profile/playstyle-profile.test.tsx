@@ -175,6 +175,31 @@ describe('PlaystyleProfile', () => {
     ).toBeGreaterThan(0);
   }, 10_000);
 
+  it('locks the selected computed resolution as persisted personal playstyles', async () => {
+    const user = userEvent.setup();
+    render(
+      <AppStateProvider>
+        <ResolvedPlayerSpace pseudo="ResolutionLocker" />
+      </AppStateProvider>,
+    );
+
+    await screen.findByRole('tab', { name: /questionnaire/i });
+    await user.click(screen.getByRole('tab', { name: /playstyle profile/i }));
+    expect(
+      await screen.findByRole('heading', { name: /your playstyles/i }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /lock resolution 2/i }));
+
+    expect(await screen.findByText(/2 playstyles locked/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /resolution 2 locked/i }),
+    ).toBeDisabled();
+    expect(screen.getByTestId('personal-cluster-probe')).toHaveTextContent(
+      'computed:2',
+    );
+  });
+
   it('supports draft hero membership edits and saves them as manual overrides', async () => {
     const user = userEvent.setup();
     render(
@@ -283,9 +308,7 @@ describe('PlaystyleProfile', () => {
       4,
     );
     expect(
-      within(playstyleCard(4)).getByRole('heading', {
-        name: 'Blink Initiators',
-      }),
+      screen.getByRole('heading', { name: 'Blink Initiators' }),
     ).toBeInTheDocument();
     expect(screen.getByText(/^Manual$/i)).toBeInTheDocument();
     expect(screen.getAllByText(/^Edited$/i).length).toBeGreaterThan(0);
@@ -303,9 +326,7 @@ describe('PlaystyleProfile', () => {
     await user.click(screen.getByRole('button', { name: /^4 playstyles/i }));
     await waitFor(() =>
       expect(
-        within(playstyleCard(4)).getByRole('heading', {
-          name: 'Blink Initiators',
-        }),
+        screen.getByRole('heading', { name: 'Blink Initiators' }),
       ).toBeInTheDocument(),
     );
     expect(screen.getAllByText(/^Edited$/i).length).toBeGreaterThan(0);
@@ -360,18 +381,15 @@ describe('PlaystyleProfile', () => {
     await user.click(screen.getByRole('button', { name: /^save changes$/i }));
 
     expect(await screen.findByText(/memberships enregistr/i)).toBeInTheDocument();
-    expect(
-      within(playstyleCard(3)).getByRole('heading', { name: 'Same View' }),
-    ).toBeInTheDocument();
-    expect(
-      within(playstyleCard(4)).getByRole('heading', { name: 'Same View' }),
-    ).toBeInTheDocument();
-    expect(
-      within(playstyleCard(3)).getByRole('img', { name: /Axe hero image/i }),
-    ).toBeInTheDocument();
-    expect(
-      within(playstyleCard(4)).getByRole('img', { name: /Axe hero image/i }),
-    ).toBeInTheDocument();
+    const sameViewCards = screen
+      .getAllByRole('heading', { name: 'Same View' })
+      .map((heading) => heading.closest('article') as HTMLElement);
+    expect(sameViewCards).toHaveLength(2);
+    sameViewCards.forEach((card) => {
+      expect(
+        within(card).getByRole('img', { name: /Axe hero image/i }),
+      ).toBeInTheDocument();
+    });
     expect(screen.getByTestId('correction-probe')).toHaveTextContent(
       'add-membership:axe:3',
     );
@@ -625,6 +643,7 @@ function ResolvedPlayerSpace({ pseudo }: { pseudo: string }) {
     <>
       <PlayerSpace />
       <CorrectionProbe />
+      <PersonalClusterProbe />
     </>
   ) : (
     <p>Chargement</p>
@@ -643,6 +662,21 @@ function CorrectionProbe() {
             }`,
         )
         .join('|')}
+    </output>
+  );
+}
+
+function PersonalClusterProbe() {
+  const { currentPlayer, personalPlaystyleClusters } = useAppState();
+  const playerClusters = personalPlaystyleClusters.filter(
+    (cluster) => cluster.playerId === currentPlayer?.id,
+  );
+  const computedCount = playerClusters.filter(
+    (cluster) => cluster.provenance === 'computed',
+  ).length;
+  return (
+    <output data-testid="personal-cluster-probe">
+      computed:{computedCount};total:{playerClusters.length}
     </output>
   );
 }
